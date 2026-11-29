@@ -230,3 +230,10 @@ details[open] > summary { margin-bottom: .5em; }
   .content p, .content li, .content dd, .content figcaption { overflow-x: auto; overflow-y: hidden; }
   figure.wide { margin-left: 0; margin-right: 0; }
 }
+
+/* Collapsible background and evidence blocks (style v2) */
+details.history { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  padding: 10px 16px; margin: 1.2em 0; }
+details.history > summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--muted); }
+details.history[open] > summary { margin-bottom: .5em; }
+details.history > p:last-child, details.history > ul:last-child { margin-bottom: .2em; }
