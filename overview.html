@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -50,11 +50,12 @@
 
       <figure>
         <div class="frame"><img src="figures/overview_rg15_iced.png" alt="RG-15 airfoil with computed ice on its leading edge, with a zoomed inset"></div>
-        <figcaption><b>Figure 1.</b> A real result from this solver: the RG-15 airfoil (0.3 m chord) after 830 s
-          in a supercooled cloud at 25 m/s and −4 °C (case 3.2 of the 2nd Ice Prediction Workshop). Grey is
-          the clean airfoil; blue is the computed ice. The ice is only millimetres thick on a 300 mm wing, so
-          most figures in this guide zoom in on the leading edge. Data: <code>runs/nibi/glz81_32</code>, shot 5.</figcaption>
+        <figcaption><b>Figure 1.</b> The RG-15 airfoil after 830&nbsp;s of computed icing.</figcaption>
       </figure>
+      <p>Figure 1 is a real result from this solver: the RG-15 airfoil, with a 0.3&nbsp;m chord, after 830&nbsp;s
+        in a supercooled cloud at 25&nbsp;m/s and −4&nbsp;°C. This is case 3.2 of the 2nd Ice Prediction Workshop.
+        Grey is the clean airfoil and blue is the computed ice. The ice is only millimetres thick on a 300&nbsp;mm
+        wing, so most figures in this guide zoom in on the leading edge.</p>
 
       <div class="callout plain"><div class="callout-title">In plain words</div>
         <p>The solver repeats one idea many times: <em>compute the air → see where water lands → decide how much
@@ -64,12 +65,15 @@
 
       <div class="callout limits"><div class="callout-title">Status, stated up front</div>
         <p>The project is honest about what is proven. The numerics are heavily verified (conservation
-          checks, analytical test problems, more than 200 test files). But <strong>no claim of physical
+          checks, analytical test problems, about 240 test files). But <strong>no claim of physical
           validation</strong> against experiments is made yet: the comparisons with measured ice shapes are
           still in progress. The <a href="validation.html">validation page</a> explains the difference.</p></div>
 
       <h2 id="loop">The icing loop in six steps <span class="level basic">Basic</span></h2>
-      <p>Figure 2 is the map for the whole guide. Each box is one detailed page.</p>
+      <p>Figure 2 is the map for the whole guide. Each box is one detailed page. One trip round the ring
+        is a <b>shot</b>. Inside a shot, the airflow and the droplet impact rates stay fixed while steps 3–5
+        run many short growth increments (the dashed arrow). At the end of the shot, the mesh is adapted to
+        the new ice and the airflow is computed again.</p>
 
       <figure class="wide">
         <div class="frame diagram-frame">
@@ -137,10 +141,7 @@
           <text x="150" y="205" text-anchor="middle" class="d-muted">mesh.html</text>
         </svg>
         </div>
-        <figcaption><b>Figure 2.</b> The icing loop. One trip round the ring is a <b>shot</b>. Inside a shot,
-          the airflow and droplet impact rates are held fixed while steps 3–5 run many short growth
-          increments (dashed arrow). At the end of the shot the mesh is adapted to the new ice and the
-          airflow is computed again.</figcaption>
+        <figcaption><b>Figure 2.</b> The icing loop; one trip round the ring is a shot.</figcaption>
       </figure>
 
       <ol class="steps">
@@ -162,7 +163,8 @@
           into the air, some into the ice and the airfoil beneath. The solver conducts heat through a 2D
           triangle mesh of the ice and substrate, with a phase-change (enthalpy) formulation. <a href="solid.html">More →</a></li>
         <li><strong>Growth.</strong> The frozen mass is turned into volume using the ice density, and the wall
-          moves outward. Each growth step adds a thin layer of cells to the solid. Corners and pockets need
+          moves outward. On the glaze path, that density depends on how the ice formed: frozen from a film,
+          from droplets on a dry wall, or from vapour. Each growth step adds a thin layer of cells to the solid. Corners and pockets need
           special care so the surface stays physical. <a href="growth.html">More →</a></li>
         <li><strong>Mesh adaptation.</strong> The CFD mesh has to follow the new wall. The solver first refines
           the wall where panels have stretched. It then either deforms the old mesh or builds a new one with
@@ -205,10 +207,11 @@
           <text x="92" y="199" class="d-muted">… 800 per increment: film flow, freezing, heat conduction</text>
         </svg>
         </div>
-        <figcaption><b>Figure 3.</b> Nested time scales. Inside each shot the airflow is treated as frozen.
-          That is the main modelling approximation in time. Whether a shot is short enough is a numerical
-          question that the campaign plans test explicitly.</figcaption>
+        <figcaption><b>Figure 3.</b> The nested time scales of a campaign.</figcaption>
       </figure>
+      <p>Inside each shot, the airflow is treated as frozen (Figure 3). That is the main modelling
+        approximation in time. Whether a shot is short enough is a numerical question, and the campaign
+        plans test it explicitly.</p>
 
       <div class="callout why"><div class="callout-title">Why not recompute the airflow every 4 s?</div>
         <p>Cost. The campaign records the <em>longest</em> time each kind of stage has taken
@@ -220,11 +223,14 @@
           those frozen loads.</p></div>
 
       <h2 id="models">Two ice models: rime and glaze <span class="level intermediate">Intermediate</span></h2>
-      <p>The campaign file selects an <code>ice_model</code>. The two paths share steps 1, 2 and 6 but use
-        different physics for steps 3–5.</p>
+      <p>The code has two ways of doing steps 3–5; steps 1, 2 and 6 are shared. The campaign file picks one
+        with its <code>ice_model</code> setting. Current campaigns use the phase-aware path for every
+        condition, rime included: when all the water freezes on impact, it simply produces dry rime growth.
+        The older cold path is kept for earlier run packages and the nodal tools, and it is the simpler
+        place to learn the thermal solid.</p>
       <div class="table-wrap"><table>
-        <tr><th></th><th>Rime path (conducting "nodal" solid)</th><th>Glaze path (phase-aware)</th></tr>
-        <tr><td>When</td><td>Cold conditions where essentially all water freezes on impact.</td><td>Near 0 °C: liquid film, partial freezing, possible melting.</td></tr>
+        <tr><th></th><th>Cold path (conducting "nodal" solid)</th><th>Phase-aware path (glaze path)</th></tr>
+        <tr><td>Used by</td><td>Earlier rime packages and the nodal tools; cold conditions only.</td><td>Current campaigns, rime and glaze: liquid film, partial freezing, melting, frost.</td></tr>
         <tr><td>Surface water</td><td>Equilibrium film at 0 °C; strict rime mode forbids leftover liquid.</td><td>Water stored in "columns" of cells above the wall, with its own enthalpy; runback, vapour exchange, runoff exits.</td></tr>
         <tr><td>Solid</td><td>2D conducting ice + substrate mesh, growing layer by layer.</td><td>Same 2D solid, plus melting and refreezing, crusts and the promotion of column ice into the CFD-visible wall.</td></tr>
         <tr><td>Main code</td><td><code>nodal_*.py</code>, <code>campaign.run_ice</code></td><td><code>glaze_campaign.py</code>, <code>phase_*.py</code>, <code>coupled_*.py</code></td></tr>
@@ -253,17 +259,18 @@
 
       <figure>
         <div class="frame"><img src="figures/overview_leading_edge.png" alt="Leading edge of the RG-15 airfoil with computed ice after 830 s"></div>
-        <figcaption><b>Figure 4.</b> The leading edge at 830 s, zoomed. <b>(1)</b> The front of the ice, near
-          the stagnation point, where most droplets hit. Its rough, faceted outline comes from the
-          wall-panel discretization and the local growth law (<a href="growth.html">growth page</a>).
-          <b>(2)</b> The upper edge of the thick ice cap, where the ice tapers to a thin layer.
-          <b>(3)</b> On the lower (pressure) side the ice extends further back, following the droplet
-          impingement and the runback water. <b>(4)</b> The original leading edge, now buried inside the ice.
-          For comparison with the measured experimental shape, see the <a href="validation.html">validation page</a>.</figcaption>
+        <figcaption><b>Figure 4.</b> The leading edge after 830&nbsp;s, zoomed in.</figcaption>
       </figure>
+      <p>Figure 4 zooms in on the leading edge. The front of the ice <b>(1)</b> sits near the stagnation
+        point, where most droplets hit. Its rough, faceted outline comes from the wall panels and the local
+        growth law (<a href="growth.html">growth page</a>). At <b>(2)</b>, the upper edge of the thick ice cap,
+        the ice tapers to a thin layer. On the lower, pressure side <b>(3)</b>, the ice extends further back,
+        following the droplet impingement and the runback water. The original leading edge <b>(4)</b> is now
+        buried inside the ice. The <a href="validation.html">validation page</a> compares this shape with the
+        measured one.</p>
 
       <h2 id="code">How the code is organised <span class="level advanced">Advanced</span></h2>
-      <p>The <code>icing</code> package has about 130 modules (roughly 22,000 lines). They fall into layers.
+      <p>The <code>icing</code> package has about 130 modules (roughly 23,000 lines). They fall into layers.
         The <a href="code-map.html">code map</a> lists every module; this is the shape of it.</p>
 
       <figure>
@@ -301,13 +308,14 @@
           <text x="36" y="360" class="d-muted">tests/ (unit tests) · tools/ (verification and run-preparation scripts) · hpc/nibi/ (cluster) · docs/ (models, reviews)</text>
         </svg>
         </div>
-        <figcaption><b>Figure 5.</b> Layers of the code. The orchestrators call the three physics groups in
-          the order of Figure 2. All of them read and write the conserved state through inventories and
-          checkpoints, so a run can stop and resume without losing or inventing mass or energy.</figcaption>
+        <figcaption><b>Figure 5.</b> The layers of the code.</figcaption>
       </figure>
+      <p>The orchestrators call the three physics groups in the order of Figure 2. All of them read and
+        write the conserved state through inventories and checkpoints, so a run can stop and resume without
+        losing or inventing mass or energy.</p>
 
-      <p>The rime shot loop in <code>icing/campaign.py</code> shows the six steps almost literally. Here it is,
-        trimmed to its core:</p>
+      <p>The shot loop in <code>icing/campaign.py</code> shows the six steps almost literally. Here is its
+        cold-path version, trimmed to its core:</p>
 <pre><code class="language-python">for index, duration in enumerate(c.schedule, 1):
     folder = out / f'shot_{index:02d}'
     end = start + duration
@@ -328,9 +336,9 @@
       <div class="code-src">icing/campaign.py, run_campaign() (simplified)</div>
       <p>Each stage writes into its own folder and finishes by writing a <code>done.json</code> "seal" that
         records hashes of its outputs. If the job is killed, rerunning the same command skips every sealed
-        stage and continues from the first unsealed one. The glaze loop,
+        stage and continues from the first unsealed one. The phase-aware loop that current campaigns run,
         <code>glaze_campaign.run_glaze_shots()</code>, has the same shape with <code>run_glaze_ice</code> and
-        <code>run_glaze_adaptation</code> in place of the rime stages.</p>
+        <code>run_glaze_adaptation</code> in place of the cold-path stages.</p>
 
       <h2 id="principles">Design rules that run through the code <span class="level advanced">Advanced</span></h2>
       <p>A few rules show up in almost every module. Knowing them makes the code much easier to read.</p>

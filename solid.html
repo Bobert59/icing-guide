@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -20,12 +20,12 @@
     <article class="content">
       <div class="kicker">Step 7 · One icing cycle</div>
       <h1>Heat inside the ice</h1>
-      <p class="lede">The freezing balance of Step 5 needs to know how much heat the wall can take away. That heat flows by conduction into the ice already there and into the wing skin below it. This page follows how the solver models that conduction, from a single fixed number to a 2D triangle mesh with melting and freezing inside it, and how it checks the result against an exact solution.</p>
+      <p class="lede">The freezing balance of Step 5 needs to know how much heat the wall can take away. That heat flows by conduction into the ice already there and into the wing skin below it. This page follows how the solver models that conduction, from a single fixed number to a 2D triangle mesh in which ice can melt and freeze, and how it checks the result against an exact solution.</p>
 
       <div class="toc"><strong>On this page</strong>
         <ol>
           <li><a href="#why">Why conduction changes the ice</a> <span class="level basic">Basic</span></li>
-          <li><a href="#ladder">Four models, one ladder</a> <span class="level basic">Basic</span></li>
+          <li><a href="#ladder">A ladder of solid models</a> <span class="level basic">Basic</span></li>
           <li><a href="#slab">Rungs 1 and 2: a fixed conductance and 1D slabs</a> <span class="level intermediate">Intermediate</span></li>
           <li><a href="#column">Rung 3: a column that grows</a> <span class="level intermediate">Intermediate</span></li>
           <li><a href="#fem">Rung 4: the 2D conducting solid</a> <span class="level intermediate">Intermediate</span></li>
@@ -40,8 +40,8 @@
 
       <!-- ============================================================ -->
       <h2 id="why">Why conduction changes the ice <span class="level basic">Basic</span></h2>
-      <p>When a supercooled droplet freezes, it releases latent heat: 333.7 kJ for every kilogram (<code>LF</code> in <code>icing/thermo.py</code>). That heat has to go somewhere, or the water cannot freeze. On the <a href="thermo.html">freezing energy balance</a> page the main sink was the cold air: convection carries heat away at a rate \( h\,(T_s - T_{rec}) \), where \( h \) is the heat-transfer coefficient from the CFD, \( T_s \) the surface temperature and \( T_{rec} \) the recovery temperature of the air.</p>
-      <p>But there is a second sink. Under the surface sits the ice that has already formed and, under that, the wing skin. If they are colder than the surface, heat flows into them. Every joule that goes into the wall is a joule the air does not have to remove, so more water can freeze. The solver writes this directly in its phase closure. In <code>thermo.phase_cell</code> the "cooling" term contains both the air and the wall, and the freezing demand is computed from it:</p>
+      <p>Why does the solid under the ice matter? When a supercooled droplet freezes, it releases latent heat: 333.7&nbsp;kJ for every kilogram. That heat must go somewhere, or the water cannot freeze. On the <a href="thermo.html">freezing energy balance</a> page, the main sink was the cold air. Convection carries heat away at a rate \( h\,(T_s - T_{rec}) \). Here \( h \) is the heat-transfer coefficient (HTC) from the computational fluid dynamics (CFD) solution, \( T_s \) the surface temperature and \( T_{rec} \) the recovery temperature of the air.</p>
+      <p>There is a second sink below the surface. Under the surface lies the ice that has already formed, and under that the wing skin. If they are colder than the surface, heat flows into them. Every joule that goes into the wall is a joule the air does not have to remove, so more water can freeze. The solver's freezing closure adds this wall term to its cooling term:</p>
 <pre><code class="language-python">def parts(t):
     evap = min(available, evaporation_flux(t, htc, env) * length * dt)
     cooling = (htc * (t - env.recovery_temperature)
@@ -52,21 +52,26 @@ remaining = available - evap
 freeze_demand = (cooling + evap * LV - source) / LF
 </code></pre>
       <div class="code-src">icing/thermo.py, phase_cell() (excerpt)</div>
-      <p>In words: at the melting point, add up the heat the air takes (convection), the heat the wall takes (substrate term) and the heat evaporation takes; subtract the heat the droplets bring; divide by the latent heat. That is how many kilograms <em>can</em> freeze. If the demand is smaller than the water available, the rest stays liquid (glaze). If it is larger, all the water freezes and the surface cools below 0&nbsp;°C (rime).</p>
+      <p>The excerpt evaluates everything at the melting point. It adds the heat taken by the air, by the wall and by evaporation, and subtracts the heat the droplets bring. Dividing by the latent heat gives how many kilograms <em>can</em> freeze. If that is less than the water available, the rest stays liquid and the ice is glaze. If it is more, all the water freezes and the surface cools below 0&nbsp;°C: rime.</p>
+      <p>How strong is the effect? Figure 1 calls the same function with toy inputs and changes only the wall conductance \( G \): the heat the wall takes per kelvin of temperature difference. Start with the upper curve, air at −4&nbsp;°C. With an insulated wall (1), 62&nbsp;% of the water freezes. Near \( G \approx 230 \) W/(m²K) (2), all the water that does not evaporate freezes, and the surface drops below 0&nbsp;°C. The cell has switched from glaze to rime only because the wall is colder. At −2&nbsp;°C (3) the effect is the same in kind: 30&nbsp;% freezes on an insulated wall and 76&nbsp;% at \( G = 600 \).</p>
 
       <figure>
         <div class="frame"><img src="figures/solid_freezing_fraction.png" alt="Freezing fraction rising with substrate conductance for two air temperatures"></div>
-        <figcaption><b>Figure 1.</b> The same <code>thermo.phase_cell</code> called with toy inputs: 25&nbsp;m/s, LWC 0.52&nbsp;g/m³, collection efficiency 0.6, \( h = 250 \) W/(m²K), wall reservoir at air temperature. Only the substrate conductance \( G \) changes. <b>1</b>: at −4&nbsp;°C with an insulated wall (\( G=0 \)), 62&nbsp;% of the water freezes. <b>2</b>: near \( G \approx 230 \) W/(m²K) all water that does not evaporate freezes and the surface leaves 0&nbsp;°C: the panel has switched from glaze to rime only because the wall is colder. <b>3</b>: at −2&nbsp;°C the effect is the same in kind: 30&nbsp;% freezes on an insulated wall, 76&nbsp;% at \( G=600 \). Toy numbers, not a run; script <code>_build/fig_solid.py</code>.</figcaption>
+        <figcaption><b>Figure 1.</b> Share of the arriving water that freezes, against wall conductance, for a toy cell.</figcaption>
       </figure>
 
       <div class="callout plain"><div class="callout-title">In plain words</div>
-        <p>Ice is a heat sponge with a limited appetite. A cold wing skin soaks up some of the latent heat of freezing, so more water freezes and the ice shape changes. But the sponge fills: as the ice and skin warm up, they take less. To get this right the solver must follow the temperature <em>inside</em> the solid over time, not just at the surface.</p></div>
+        <p>Ice is a heat sponge with a limited appetite. A cold wing skin soaks up some of the heat that freezing releases, so more water freezes and the ice shape changes. But the sponge fills up as the ice and skin warm. To get this right, the solver must follow the temperature inside the solid over time.</p></div>
 
-      <p>That last point is the reason for everything that follows. A fixed conductance with a fixed wall temperature (the toy in Figure 1) never warms up, so it overstates the effect at long times. A real wall stores heat and warms. Its own ice layer grows thicker, which adds resistance. And for glaze, the solid can be at 0&nbsp;°C with water inside it. Each rung of the model ladder below adds one of these effects.</p>
+      <p>A fixed conductance to a wall at fixed temperature, as in Figure 1, never warms up, so it overstates the effect at long times. A real wall stores heat and warms. Its ice layer grows thicker, which adds resistance. And in glaze, the solid can sit at 0&nbsp;°C with water inside it. Each rung of the model ladder below adds one of these effects.</p>
+
+      <details class="history"><summary>Evidence: Figure 1 inputs</summary>
+        <p>Toy inputs, not a run: 25&nbsp;m/s, liquid water content 0.52&nbsp;g/m³, collection efficiency 0.6, \( h = 250 \) W/(m²K), wall reservoir at air temperature. The two air temperatures are those of RG-15 cases 3.2 (−4&nbsp;°C) and 3.1 (−2&nbsp;°C). The latent heat is <code>LF</code> in <code>icing/thermo.py</code>. Script: <code>_build/fig_solid.py</code>.</p>
+      </details>
 
       <!-- ============================================================ -->
-      <h2 id="ladder">Four models, one ladder <span class="level basic">Basic</span></h2>
-      <p>The code still contains every stage of this development. They are not alternatives you pick at random: each one was built, checked, and then used as a building block of the next.</p>
+      <h2 id="ladder">A ladder of solid models <span class="level basic">Basic</span></h2>
+      <p>Which model of the solid does the solver use? The code keeps every stage of its development; each was built, checked, and then used as a building block for the next. Figure 2 shows the ladder, and the table says what each rung adds and where it runs.</p>
 
       <figure>
         <div class="frame diagram-frame">
@@ -79,43 +84,38 @@ freeze_demand = (cooling + evap * LV - source) / LF
           <text x="97" y="64" text-anchor="middle" class="d-text" font-weight="700">1 · fixed conductance</text>
           <rect x="40" y="120" width="115" height="10" class="d-accent"/>
           <line x1="97" y1="130" x2="97" y2="175" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 3"/>
-          <rect x="40" y="175" width="115" height="22" fill="#d9d4cb" stroke="var(--muted)"/>
-          <text x="97" y="191" text-anchor="middle" class="d-muted">reservoir T_wall</text>
+          <rect x="40" y="175" width="115" height="22" fill="var(--surface-2)" stroke="var(--muted)"/>
+          <text x="97" y="191" text-anchor="middle" class="d-muted">wall at fixed T</text>
           <text x="105" y="157" class="d-muted">G</text>
-          <text x="97" y="225" text-anchor="middle" class="d-muted">thermo.phase_cell</text>
-          <text x="97" y="241" text-anchor="middle" class="d-muted">no heat storage</text>
+          <text x="97" y="230" text-anchor="middle" class="d-muted">no heat storage</text>
           <!-- rung 2/3 -->
           <rect x="205" y="40" width="175" height="210" rx="8" class="d-box"/>
           <text x="292" y="64" text-anchor="middle" class="d-text" font-weight="700">2-3 · 1D columns</text>
           <rect x="250" y="90" width="85" height="14" class="d-accent"/>
           <rect x="250" y="104" width="85" height="14" class="d-accent"/>
           <rect x="250" y="118" width="85" height="14" class="d-accent"/>
-          <rect x="250" y="132" width="85" height="16" fill="#d9d4cb" stroke="var(--muted)"/>
-          <rect x="250" y="148" width="85" height="16" fill="#d9d4cb" stroke="var(--muted)"/>
-          <rect x="250" y="164" width="85" height="16" fill="#d9d4cb" stroke="var(--muted)"/>
+          <rect x="250" y="132" width="85" height="16" fill="var(--surface-2)" stroke="var(--muted)"/>
+          <rect x="250" y="148" width="85" height="16" fill="var(--surface-2)" stroke="var(--muted)"/>
+          <rect x="250" y="164" width="85" height="16" fill="var(--surface-2)" stroke="var(--muted)"/>
           <text x="345" y="112" class="d-muted">ice</text>
           <text x="345" y="160" class="d-muted">skin</text>
-          <text x="292" y="207" text-anchor="middle" class="d-muted">substrate.advance_column</text>
-          <text x="292" y="225" text-anchor="middle" class="d-muted">ice_column.grow_column</text>
-          <text x="292" y="241" text-anchor="middle" class="d-muted">depth only, per panel</text>
+          <text x="292" y="230" text-anchor="middle" class="d-muted">depth only</text>
           <!-- rung 4 -->
           <rect x="400" y="40" width="185" height="210" rx="8" class="d-box"/>
           <text x="492" y="64" text-anchor="middle" class="d-text" font-weight="700">4 · 2D conducting solid</text>
-          <path d="M430,180 Q450,90 540,95 L560,180 Z" fill="#d9d4cb" stroke="var(--muted)"/>
+          <path d="M430,180 Q450,90 540,95 L560,180 Z" fill="var(--surface-2)" stroke="var(--muted)"/>
           <path d="M430,180 Q450,90 540,95 L545,82 Q440,72 418,180 Z" class="d-accent"/>
           <path d="M445,175 L470,120 L500,170 Z M470,120 L520,110 L500,170 M520,110 L545,175 L500,170" fill="none" stroke="var(--muted)" stroke-width="0.8"/>
-          <text x="492" y="207" text-anchor="middle" class="d-muted">solid_fem.SolidFEM</text>
-          <text x="492" y="225" text-anchor="middle" class="d-muted">nodal path: run-nodal (rime)</text>
-          <text x="492" y="241" text-anchor="middle" class="d-muted">ice + PLA, sideways heat flow</text>
+          <text x="492" y="212" text-anchor="middle" class="d-muted">sideways heat flow</text>
+          <text x="492" y="232" text-anchor="middle" class="d-muted">cold rime path</text>
           <!-- rung 5 -->
           <rect x="605" y="40" width="185" height="210" rx="8" class="d-warm"/>
           <text x="697" y="64" text-anchor="middle" class="d-text" font-weight="700">5 · 2D enthalpy solid</text>
-          <path d="M635,180 Q655,90 745,95 L765,180 Z" fill="#d9d4cb" stroke="var(--muted)"/>
+          <path d="M635,180 Q655,90 745,95 L765,180 Z" fill="var(--surface-2)" stroke="var(--muted)"/>
           <path d="M635,180 Q655,90 745,95 L750,82 Q645,72 623,180 Z" class="d-accent"/>
           <path d="M624,170 Q640,90 750,80" stroke="var(--ok)" stroke-width="5" fill="none" opacity="0.7"/>
-          <text x="697" y="207" text-anchor="middle" class="d-muted">enthalpy_conduction</text>
-          <text x="697" y="225" text-anchor="middle" class="d-muted">glaze path: run-coupled</text>
-          <text x="697" y="241" text-anchor="middle" class="d-muted">ice, water and 0 °C mush</text>
+          <text x="697" y="212" text-anchor="middle" class="d-muted">ice, water, 0 °C mix</text>
+          <text x="697" y="232" text-anchor="middle" class="d-muted">glaze path</text>
           <line x1="187" y1="290" x2="790" y2="290" class="d-arrow" marker-end="url(#sl-a)"/>
           <text x="20" y="295" class="d-muted">more physics:</text>
           <text x="210" y="315" class="d-muted">heat storage</text>
@@ -124,24 +124,26 @@ freeze_demand = (cooling + evap * LV - source) / LF
           <text x="650" y="315" class="d-muted">phase change inside</text>
         </svg>
         </div>
-        <figcaption><b>Figure 2.</b> The ladder of solid models in the code. Rungs 2 and 3 are drawn together because the growing column (rung 3) is the fixed column of rung 2 plus new ice cells. The rime production path stops at rung 4; the glaze path uses rung 5 (see <a href="glaze.html">Step 10</a>).</figcaption>
+        <figcaption><b>Figure 2.</b> The ladder of solid models, from a fixed conductance to the 2D enthalpy solid.</figcaption>
       </figure>
 
+      <p>Rungs 2 and 3 share a box because the growing column of rung 3 is the fixed column of rung 2 plus new ice cells. The glaze path uses rung 5 (<a href="glaze.html">Step 10</a>), and current campaigns, rime ones included, run on it. The simpler cold rime path stops at rung 4. It remains the campaign default and serves earlier packages and the nodal tools.</p>
+
       <div class="table-wrap"><table>
-        <tr><th>Rung</th><th>Model</th><th>Main code</th><th>What it adds</th><th>Where it is used today</th></tr>
-        <tr><td>1</td><td>Fixed reservoir conductance</td><td><code>ThermalEnvironment.substrate_conductance</code></td><td>Heat to a wall at fixed temperature</td><td>Optional term in the simple controller (<code>icing run</code>); default 0</td></tr>
-        <tr><td>2</td><td>1D slab / layered column</td><td><code>substrate.advance_slab</code>, <code>advance_column</code>, <code>thermal_coupling.phase_with_column</code></td><td>Heat storage and through-thickness conduction</td><td>Python API, verification</td></tr>
-        <tr><td>3</td><td>Growing ice column</td><td><code>ice_column.grow_column</code>, <code>column_remap.remesh_column</code></td><td>New ice cells add resistance and capacity</td><td>Stefan verification (<code>tools/verify_stefan_growth.py</code>)</td></tr>
-        <tr><td>4</td><td>2D conducting solid on triangles</td><td><code>solid_fem.SolidFEM</code>, <code>solid_phase</code>, <code>nodal_*</code></td><td>Real geometry, sideways conduction, ice + substrate materials</td><td>Rime: <code>icing run-nodal</code> and rime campaigns</td></tr>
-        <tr><td>5</td><td>2D enthalpy solid</td><td><code>enthalpy_conduction.advance_enthalpy</code>, <code>element_phase</code>, <code>enthalpy_growth</code></td><td>Melting and refreezing inside the solid</td><td>Glaze: <code>icing run-coupled</code> and glaze campaigns</td></tr>
+        <tr><th>Rung</th><th>Model</th><th>Main code</th><th>What it adds</th><th>Where it is used</th></tr>
+        <tr><td>1</td><td>Fixed reservoir conductance</td><td><code>ThermalEnvironment.substrate_conductance</code></td><td>Heat to a wall at fixed temperature</td><td>Optional term in the simple controller; off by default</td></tr>
+        <tr><td>2</td><td>1D slab or layered column</td><td><code>substrate.advance_column</code>, <code>thermal_coupling.phase_with_column</code></td><td>Heat storage and through-thickness conduction</td><td>Python interface, verification</td></tr>
+        <tr><td>3</td><td>Growing ice column</td><td><code>ice_column.grow_column</code>, <code>column_remap.remesh_column</code></td><td>New ice cells add resistance and capacity</td><td>Stefan verification</td></tr>
+        <tr><td>4</td><td>2D conducting solid on triangles</td><td><code>solid_fem.SolidFEM</code>, <code>solid_phase</code>, <code>nodal_*</code></td><td>Real geometry, sideways conduction, ice and substrate materials</td><td>Cold rime path (<code>icing run-nodal</code>), earlier rime packages, nodal tools</td></tr>
+        <tr><td>5</td><td>2D enthalpy solid</td><td><code>enthalpy_conduction.advance_enthalpy</code>, <code>element_phase</code>, <code>enthalpy_growth</code></td><td>Melting and refreezing inside the solid</td><td>Glaze path (<code>icing run-coupled</code>, <code>"ice_model": "glaze"</code>): current glaze and rime campaigns</td></tr>
       </table></div>
 
       <!-- ============================================================ -->
       <h2 id="slab">Rungs 1 and 2: a fixed conductance and 1D slabs <span class="level intermediate">Intermediate</span></h2>
-      <p><strong>Rung 1</strong> is the simplest: a prescribed conductance \( G \) in W/(m²K) to a reservoir at a fixed temperature, so the wall takes \( q = G\,(T_s - T_{wall}) \). <code>docs/MODELS.md</code> is blunt about it: it "represents an explicitly prescribed, quasi-steady thermal resistance; it does not solve substrate temperatures". The default is \( G = 0 \), an insulated wall.</p>
-      <p><strong>Rung 2</strong> gives the wall a memory. <code>substrate.advance_column</code> splits the wall under one panel into depth cells, each with its own width \( \Delta z_i \), conductivity \( k_i \), density and specific heat. The heat equation in one dimension,</p>
+      <p><strong>Rung 1</strong> is the simplest model. The wall is a reservoir at a fixed temperature \( T_{wall} \), joined to the surface by a prescribed conductance \( G \) in W/(m²K). The wall then takes \( q = G\,(T_s - T_{wall}) \). This is a fixed, quasi-steady thermal resistance: it does not compute any temperature inside the wall. The default is \( G = 0 \), an insulated wall.</p>
+      <p><strong>Rung 2</strong> gives the wall a memory. The solver splits the wall under one surface panel into cells through its depth. Each cell has its own width \( \Delta z_i \), conductivity \( k_i \), density and specific heat. Temperature then follows the heat equation in one dimension,</p>
       $$ \rho c\,\frac{\partial T}{\partial t} = \frac{\partial}{\partial z}\left(k\,\frac{\partial T}{\partial z}\right), $$
-      <p>is discretised with finite volumes and the <em>backward Euler</em> method: the conduction fluxes are evaluated at the <em>end</em> of the time step. That makes each step a small linear system, but it never goes unstable however large the step. Two cells exchange heat through a face conductance equal to one over the sum of their half-cell resistances, \( G_{i+1/2} = 1 / \left(\tfrac{\Delta z_i}{2k_i} + \tfrac{\Delta z_{i+1}}{2k_{i+1}}\right) \), which keeps heat flux continuous where ice meets skin.</p>
+      <p>where \( \rho \) is the density, \( c \) the specific heat, \( k \) the conductivity and \( z \) the depth. The solver discretises it with finite volumes and the <em>backward Euler</em> method, which evaluates the conduction fluxes at the <em>end</em> of the time step. Each step is then a small linear system, and it stays stable for any step size. Two neighbouring cells exchange heat through a face conductance: one over the sum of their half-cell resistances, \( G_{i+1/2} = 1 / \left(\tfrac{\Delta z_i}{2k_i} + \tfrac{\Delta z_{i+1}}{2k_{i+1}}\right) \). This form keeps the heat flux continuous where ice meets skin.</p>
 <pre><code class="language-python">capacity = rho * cp * dz
 half_resistance = dz/(2*k)
 conductance = 1/(half_resistance[:-1]+half_resistance[1:])
@@ -158,8 +160,40 @@ stored = float(np.dot(capacity, delta))
 return new, float(heat_in), float(heat_out), stored, float(stored - dt * (heat_in - heat_out))
 </code></pre>
       <div class="code-src">icing/substrate.py, advance_column() and _advance_linear_column() (simplified)</div>
-      <p>Two habits that run through the whole solver appear here first. The unknown is the temperature <em>increment</em>, not the temperature itself, because subtracting two large absolute energies would lose digits. And every step returns an <em>energy residual</em>: stored energy minus net heat in. A step whose ledger does not close is a bug, not a result.</p>
-      <p>How does a surface balance use such a column? <code>thermal_coupling._phase_response</code> uses a neat trick. Because the column is linear, the heat it takes is an affine function of the surface temperature, \( q = G\,(T_s - T_{ref}) \). The code finds \( G \) and \( T_{ref} \) by solving the column twice, at \( T_m \) and at \( T_m - 1 \)&nbsp;K, without advancing it. Then it reuses the rung-1 closure with that <em>effective</em> conductance, and finally advances the column once at the accepted surface temperature:</p>
+      <p>Two habits of the whole solver appear here first. The unknown is the temperature <em>change</em> over the step, not the temperature itself, because subtracting two large absolute energies would lose digits. And every step returns an <em>energy residual</em>: the stored energy minus the net heat in. A step whose ledger does not close is a bug, not a result.</p>
+      <p>How does the surface balance use such a column? Because the column is linear, the heat it takes is a straight-line function of the surface temperature: \( q = G\,(T_s - T_{ref}) \). The solver finds the two constants by solving the column twice without advancing it, once with the surface at \( T_m \) and once at \( T_m - 1 \)&nbsp;K. Figure 3 shows the idea. The difference between the two heats is the slope \( G \), and \( T_{ref} \) is where the line crosses zero.</p>
+
+      <figure>
+        <div class="frame diagram-frame">
+        <svg class="diagram" viewBox="0 0 800 260" role="img" aria-label="Two trial solves of the column give a straight line of heat against surface temperature">
+          <defs>
+            <marker id="sr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+          </defs>
+          <line x1="140" y1="200" x2="680" y2="200" class="d-line" marker-end="url(#sr-a)"/>
+          <line x1="160" y1="235" x2="160" y2="20" class="d-line" marker-end="url(#sr-a)"/>
+          <text x="690" y="205" class="d-muted">T_s</text>
+          <text x="110" y="30" class="d-muted">q</text>
+          <text x="120" y="205" class="d-muted">0</text>
+          <!-- line through the two solves, crossing zero at T_ref -->
+          <line x1="230" y1="225" x2="650" y2="50" stroke="var(--accent)" stroke-width="3"/>
+          <circle cx="290" cy="200" r="5" fill="var(--text)"/>
+          <text x="290" y="225" text-anchor="middle" class="d-text">T_ref</text>
+          <line x1="440" y1="137.5" x2="440" y2="200" stroke="var(--border)" stroke-dasharray="4 4"/>
+          <line x1="560" y1="87.5" x2="560" y2="200" stroke="var(--border)" stroke-dasharray="4 4"/>
+          <circle cx="440" cy="137.5" r="7" fill="var(--warm)"/>
+          <circle cx="560" cy="87.5" r="7" fill="var(--warm)"/>
+          <text x="440" y="222" text-anchor="middle" class="d-muted">T_m − 1 K</text>
+          <text x="560" y="222" text-anchor="middle" class="d-muted">T_m</text>
+          <text x="420" y="122" text-anchor="end" class="d-text">solve 1</text>
+          <text x="540" y="72" text-anchor="end" class="d-text">solve 2</text>
+          <path d="M440,137.5 L560,137.5 L560,87.5" fill="none" stroke="var(--muted)" stroke-width="1.2"/>
+          <text x="575" y="118" class="d-text">slope G</text>
+        </svg>
+        </div>
+        <figcaption><b>Figure 3.</b> Two trial solves of the column fix the line of wall heat against surface temperature.</figcaption>
+      </figure>
+
+      <p>The solver then reuses the rung-1 closure with this effective conductance and reference temperature, and advances the column once at the surface temperature it returns:</p>
 <pre><code class="language-python">high = solve(TM)
 low = solve(TM-1.)
 conductance = high.surface_heat_in - low.surface_heat_in
@@ -172,11 +206,11 @@ phase = phase_cell(available, impinged, kinetic, length, dt, htc, response_env)
 solid = solve(phase[3])
 </code></pre>
       <div class="code-src">icing/thermal_coupling.py, _phase_response() (simplified)</div>
-      <p>So rung 2 does not replace rung 1; it <em>computes</em> the conductance that rung 1 needs, from the actual stored heat, for every time step.</p>
+      <p>So rung 2 does not replace rung 1: at every step, it computes the conductance that rung 1 needs.</p>
 
       <!-- ============================================================ -->
       <h2 id="column">Rung 3: a column that grows <span class="level intermediate">Intermediate</span></h2>
-      <p>Ice is itself a conductor (2.2&nbsp;W/(m&nbsp;K) in the RG-15 cases) and a heat store. As it thickens, heat from the surface has further to go. <code>ice_column.grow_column</code> adds the freshly frozen ice as a new cell on top of the column <em>after</em> each conduction step:</p>
+      <p>What changes when the ice itself thickens? Ice conducts and stores heat, and as it thickens, heat from the surface has farther to go. Rung 3 adds the freshly frozen ice as a new cell on top of the column, <em>after</em> each conduction step:</p>
 <pre><code class="language-python">phase = phase_with_column(available, impinged, kinetic, length, dt, htc, env,
     column.widths, column.conductivity, column.density, column.specific_heat,
     column.temperature, back_temperature, ...)
@@ -188,15 +222,21 @@ if thickness &gt; 0:
     flags = np.r_[True, flags]
 </code></pre>
       <div class="code-src">icing/ice_column.py, grow_column() (simplified)</div>
-      <p>The module docstring states the cost of this simplicity: "New ice is added AFTER conduction through the existing layers in each step. Time refinement is required; this is not a moving-boundary implicit solution." Because every step adds a cell, the column would grow without limit; <code>column_remap.remesh_column</code> re-divides each material layer into a fixed number of equal cells, moving heat by exact overlap integrals, and raises an error if the column enthalpy changes by more than \( 10^{-10} \) of its size.</p>
-      <p>The bookkeeping rule behind this rung is stated in <code>docs/PHYSICS_REVIEW.md</code> ("Governing thermal balance"): using liquid water at \( T_m \) as the zero of energy, ice holds \( -L_f + c_i (T - T_m) \) per kilogram, so <em>external energy in = change of existing solid energy + energy carried by the newly deposited ice</em>. Heat flowing from the surface into the solid is internal and must cancel. <code>grow_column</code> returns exactly this residual.</p>
+      <p>This is simple, but it has a cost. New ice joins only after heat has passed through the old layers, so the front lags by one step. This is not a moving-boundary solution, and it needs small time steps to be accurate.</p>
+      <p>Because every step adds a cell, the column would also grow without limit. A remap step therefore re-divides each material layer into a fixed number of equal cells. It moves heat from old to new cells by exact overlap integrals. It stops with an error if the column's total enthalpy changes by more than \( 10^{-10} \) of its size.</p>
+      <p>The energy bookkeeping takes liquid water at the melting point \( T_m \) as the zero of energy. A kilogram of ice at temperature \( T \) then holds \( -L_f + c_i (T - T_m) \), where \( L_f \) is the latent heat of fusion and \( c_i \) the specific heat of ice. Energy that enters from outside must equal the change in the existing solid's energy plus the energy carried by the newly deposited ice. Heat that flows from the surface into the solid is internal, so it cancels. The growth step returns exactly this residual.</p>
+
+      <details class="history"><summary>Background: sources for this section</summary>
+        <p>The one-step lag is stated in the module docstring of <code>icing/ice_column.py</code>. The remap is <code>column_remap.remesh_column</code>. The bookkeeping rule is in docs/PHYSICS_REVIEW.md, section "Governing thermal balance".</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="fem">Rung 4: the 2D conducting solid <span class="level intermediate">Intermediate</span></h2>
-      <p>A 1D column cannot carry heat sideways. At a leading edge that matters: the stagnation line is wet and warm, the flanks a few millimetres away may be dry and cold, and the ice horns are thicker than the skin. <code>solid_fem.SolidFEM</code> solves 2D heat conduction on a triangle mesh that covers both the wing skin (here the PLA of the RG-15 model, \( k = 0.2 \) W/(m&nbsp;K), \( \rho c = 1.8 \) MJ/(m³K), the "PLA properties" in <code>tools/prepare_rg15_glaze_package.py</code>) and every bit of ice added so far (\( k = 2.2 \), \( \rho c = 917 \times 2100 \)).</p>
-      <p>It uses <em>linear triangles</em>: temperature varies linearly inside each triangle and lives on the corners (nodes). Each triangle's heat capacity is <em>lumped</em> to its three corners in equal thirds. One backward-Euler step solves</p>
+      <p>Why go to two dimensions? A 1D column cannot carry heat sideways, and at a leading edge that matters. The stagnation line is wet and warm, while the flanks a few millimetres away may be dry and cold. The ice horns are also thicker than the skin. Rung 4 therefore solves 2D heat conduction on a triangle mesh that covers both the wing skin and every bit of ice added so far.</p>
+      <p>In the RG-15 model, the skin is PLA (polylactic acid), a plastic with \( k = 0.2 \) W/(m&nbsp;K) and \( \rho c = 1.8 \) MJ/(m³K). Ice has \( k = 2.2 \) W/(m&nbsp;K) and \( \rho c = 917 \times 2100 \) J/(m³K), so it conducts heat about eleven times better than the skin. On the glaze path, an optional setting gives porous ice a lower density: rime traps air between frozen drops, and frost is lighter still. Such ice enters the solid at its own density, with a conductivity that falls with density.</p>
+      <p>The solver uses <em>linear triangles</em>. Temperature lives on the corners (nodes) and varies linearly inside each triangle. Each triangle's heat capacity is <em>lumped</em> to its three corners in equal thirds. One backward-Euler step solves</p>
       $$ \left(\frac{M}{\Delta t} + K + R\right)\,\Delta T = P + b - (K + R)\,(T^{old} - T_{ref}), $$
-      <p>where \( M \) is the diagonal (lumped) capacity, \( K \) the conduction matrix, \( R \) and \( b \) an optional convective (Robin) boundary condition, and \( P \) prescribed nodal powers.</p>
+      <p>where \( \Delta T \) is the temperature change over the step and \( M \) the diagonal (lumped) heat capacity. \( K \) is the conduction matrix, \( R \) and \( b \) are an optional convective (Robin) boundary condition, and \( P \) holds prescribed nodal powers.</p>
 <pre><code class="language-python">local = k[:,None,None]*self.area[:,None,None]*np.einsum('eik,ejk-&gt;eij',gradient,gradient)
 self.stiffness = coo_matrix((local.ravel(),(rows,cols)),shape=(n,n)).tocsr()
 self.element_capacity = c*self.area
@@ -208,18 +248,31 @@ rhs = force+load-exchange@old-self.stiffness@(old-reference)
 delta[free] = spsolve(matrix[free][:,free],rhs[free]-matrix[free][:,fixed]@delta[fixed])
 </code></pre>
       <div class="code-src">icing/solid_fem.py, SolidFEM.__init__() and step() (simplified)</div>
-      <p>The constructor also refuses bad elements. A triangle whose area is only round-off is rejected outright, with a comment that explains why: such an element "conducts with k*cot(angle) ~ 1e15 W/m/K", and in the returned glaze run <code>glz81_32</code> one such flat triangle made every later solve fail its energy audit (<code>DEGENERATE_SINE</code>, GLAZE_ROBUSTNESS R41). Reading that run's 926&nbsp;s checkpoint with today's <code>SolidFEM</code> indeed stops on "element 28808 ... area 3.31e-24 m2".</p>
+      <p>The constructor builds the conduction matrix and lumps the capacities; each step solves for the temperature change at the free nodes. The constructor also refuses bad elements. Heat flow across a triangle scales with the cotangents of its angles. A triangle whose area is only round-off therefore conducts as if its conductivity were about \( 10^{15} \) W/(m&nbsp;K). One such element is enough to make every later solve fail its energy audit.</p>
+
+      <p>Figure 4 shows rung 4 in a real run: an RG-15 rime campaign on the cold path, with air at −10&nbsp;°C, at the end of shot 4 (630&nbsp;s). The left panel colours the ice and the PLA nose by temperature. The white dashed line is the clean PLA wall, and the light blue line is the ice surface. The warmest node (1), at −5.3&nbsp;°C, sits on the lower side. Most water arrives there, and its latent heat warms the ice. The PLA interior (2) is colder, and the coldest solid, at −9.9&nbsp;°C, lies on the upper side, close to the air.</p>
 
       <figure>
         <div class="frame"><img src="figures/solid_rime_temperature.png" alt="Temperature field in the rime ice and PLA nose at 630 s, and a temperature profile across ice and substrate"></div>
-        <figcaption><b>Figure 3.</b> The conducting solid of the RG-15 rime campaign (−10&nbsp;°C air) at the end of shot 4, 630&nbsp;s (<code>runs/nibi/ms_rg15/snapshot_20261111/.../shot_04/adapt/solid.json</code>: 152,878 nodes, 305,022 triangles). White dashed line: the clean PLA wall; light blue line: the ice surface. <b>1</b>: the warmest node, −5.3&nbsp;°C, on the lower side where most water arrives and freezes: the latent heat warms the ice. <b>2</b>: the PLA interior. The coldest solid is the upper side, −9.9&nbsp;°C, close to the air. <b>3</b>: a line from the ice tip into the nose. <b>4</b>: along that line the ice (5.0&nbsp;mm thick here) has a gradient of 0.070&nbsp;K/mm and the PLA 0.164&nbsp;K/mm. In steady 1D conduction the ratio would equal the conductivity ratio, 11; it is 2.3 here because heat also flows sideways and the PLA is still warming up. That difference is exactly what the 2D transient model is for.</figcaption>
+        <figcaption><b>Figure 4.</b> Temperature in the rime ice and PLA nose at 630&nbsp;s, and along a line from the ice tip.</figcaption>
       </figure>
 
-      <p>The rime production path (<code>icing run-nodal</code>, and the rime campaigns built on it) is called the <em>nodal</em> path because the film, the phase balance and the solid all share the same boundary nodes. One coupled step (<code>nodal_coupling.advance_coupled_nodal_step</code>) refreshes CFD and droplet loads, then <code>nodal_snapshot.advance_snapshot_increment</code> holds those loads for one growth increment (4&nbsp;s nominal in the RG-15 cases), sub-stepped at <code>thermal_step</code> = 0.005&nbsp;s by <code>nodal_increment.advance_nodal_increment</code>: runback transport, then the phase/solid solve, repeated. At the end of the increment the frozen mass is added to the geometry as a new layer of ice (next sections).</p>
+      <p>Line 3 runs from the ice tip into the nose, and the right panel plots temperature along it. The kink at 4 is the ice/PLA interface, 5.0&nbsp;mm below the surface. The ice has a gradient of 0.070&nbsp;K/mm and the PLA 0.164&nbsp;K/mm. In steady 1D conduction, their ratio would equal the conductivity ratio, 11. Here it is only 2.3, because heat also flows sideways and the PLA is still warming up. That difference is exactly what the 2D transient model is for.</p>
+      <p>The cold rime path is also called the <em>nodal</em> path. The name comes from sharing: the film, the freezing balance and the solid all use the same wall nodes. One coupled step runs in this order:</p>
+      <ol>
+        <li>Refresh the airflow and droplet loads.</li>
+        <li>Hold those loads fixed for one growth increment, 4&nbsp;s nominal in the RG-15 cases.</li>
+        <li>Inside the increment, take short thermal sub-steps of 0.005&nbsp;s (the case setting <code>thermal_step</code>). Each sub-step moves the runback water, then solves the freezing balance and the solid together.</li>
+        <li>At the end of the increment, add the frozen mass to the geometry as a new layer of ice (see <a href="#layers">growth layers</a> below).</li>
+      </ol>
+
+      <details class="history"><summary>Evidence: the flat-triangle check and Figure 4</summary>
+        <p>In the returned glaze run <code>glz81_32</code>, one flat triangle made every later solve fail its energy audit (<code>DEGENERATE_SINE</code>, GLAZE_ROBUSTNESS.md R41). Reading that run's 926&nbsp;s checkpoint with today's <code>SolidFEM</code> stops on "element 28808 ... area 3.31e-24 m2". The PLA properties are those of <code>tools/prepare_rg15_glaze_package.py</code>. The coupled step is <code>nodal_coupling.advance_coupled_nodal_step</code>; the held-load increment is <code>nodal_snapshot.advance_snapshot_increment</code>; the sub-steps are <code>nodal_increment.advance_nodal_increment</code>. Figure 4 data: <code>runs/nibi/ms_rg15/snapshot_20261111/.../shot_04/adapt/solid.json</code> (152,878 nodes, 305,022 triangles); script <code>_build/fig_solid.py</code>.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="coupling">How the surface balance talks to the solid <span class="level intermediate">Intermediate</span></h2>
-      <p>The 2D version of the rung-2 trick lives in <code>solid_phase._phase_with_contact</code>. The solid's response at the wall nodes is condensed once per increment into a dense <em>contact conductance</em> matrix: if the wall temperatures are \( T_s \), the heat the solid takes is \( q = \Delta t\,G\,(T_s - T_{base}) \), where \( T_{base} \) is what the wall would read if no heat crossed it this step. Each wall node then has the surface balance of Step 5 with this conductive sink, solved together for all nodes:</p>
+      <p>How does the surface balance see a 2D solid? It uses the rung-2 trick again, now for all wall nodes at once. Once per increment, the solver condenses the solid's response at the wall nodes into a dense <em>contact conductance</em> matrix \( G \). If the wall temperatures are \( T_s \), the heat the solid takes over one step is \( q = \Delta t\,G\,(T_s - T_{base}) \). Here \( T_{base} \) is what the wall would read if no heat crossed it this step. Each wall node then has the surface balance of Step 5 with this conductive sink, and the solver solves all nodes together:</p>
 <pre><code class="language-python">def terms(t):
     ev=np.minimum(water,evaporation_flux(t,h,env)*lengths*dt)
     conducted=dt*(conductance@(t-base))
@@ -232,7 +285,9 @@ def residual(trial):
     return np.where(wet,trial-TM,balance/scale)
 </code></pre>
       <div class="code-src">icing/solid_phase.py, _phase_with_contact() (excerpt)</div>
-      <p>The unknowns are the wall temperatures. Wet nodes are pinned at \( T_m \) (their freezing amount follows from the leftover heat); dry nodes solve the balance for their temperature. Which nodes are wet is itself decided by an <em>active-set</em> loop: a wet node whose freezing demand exceeds its water becomes dry; a dry node that would rise above \( T_m \) becomes wet. After convergence the solid is advanced once with the accepted wall powers, and three residuals are checked: surface, solid, and combined (<code>'Coupled solid/phase energy balance failed'</code> otherwise). Because \( G \) comes from the actual mesh, the coupling is implicit and exact for the linear solid; no iteration between "fluid side" and "solid side" is needed.</p>
+      <p>The unknowns are the wall temperatures. A wet node is pinned at \( T_m \), and its freezing amount follows from the leftover heat. A dry node solves the balance for its temperature.</p>
+      <p>Which nodes are wet is decided by an <em>active-set</em> loop. A wet node whose freezing demand exceeds its water becomes dry. A dry node that would rise above \( T_m \) becomes wet. The loop repeats until no node changes. The solver then advances the solid once and checks three energy residuals: surface, solid and combined.</p>
+      <p>Figure 5 sums up the split. The nonlinear part, wet/dry switching and evaporation, lives only on the wall nodes, and the solid enters as a linear response. Because \( G \) comes from the actual mesh, the coupling is implicit and exact, with no iteration between a surface side and a solid side.</p>
 
       <figure>
         <div class="frame diagram-frame">
@@ -242,54 +297,70 @@ def residual(trial):
             <marker id="sc-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"/></marker>
           </defs>
           <rect x="20" y="30" width="230" height="190" rx="8" class="d-box"/>
-          <text x="135" y="55" text-anchor="middle" class="d-text" font-weight="700">surface (per wall node)</text>
-          <text x="35" y="85" class="d-muted">droplets: mass + sensible + kinetic</text>
-          <text x="35" y="108" class="d-muted">convection h (T_s − T_rec)</text>
-          <text x="35" y="131" class="d-muted">evaporation / sublimation</text>
-          <text x="35" y="154" class="d-muted">latent heat of new ice</text>
-          <text x="35" y="185" class="d-text">unknown: T_s, ice, film</text>
+          <text x="135" y="55" text-anchor="middle" class="d-text" font-weight="700">surface (wall nodes)</text>
+          <text x="35" y="85" class="d-muted">droplets</text>
+          <text x="35" y="108" class="d-muted">convection</text>
+          <text x="35" y="131" class="d-muted">evaporation</text>
+          <text x="35" y="154" class="d-muted">latent heat</text>
+          <text x="35" y="190" class="d-text">unknown: T_s</text>
           <rect x="550" y="30" width="230" height="190" rx="8" class="d-box"/>
           <text x="665" y="55" text-anchor="middle" class="d-text" font-weight="700">solid (ice + skin)</text>
-          <text x="565" y="85" class="d-muted">(M/Δt + K) ΔT = powers</text>
-          <text x="565" y="108" class="d-muted">factorised once per increment</text>
-          <text x="565" y="131" class="d-muted">T_base: wall T with zero flux</text>
-          <text x="565" y="185" class="d-text">unknown: all node T</text>
+          <text x="565" y="85" class="d-muted">(M/Δt + K) ΔT = P</text>
+          <text x="565" y="108" class="d-muted">T_base: zero-flux wall T</text>
+          <text x="565" y="190" class="d-text">unknown: node T</text>
           <rect x="300" y="85" width="200" height="70" rx="8" class="d-accent"/>
           <text x="400" y="113" text-anchor="middle" class="d-text">q = Δt G (T_s − T_base)</text>
-          <text x="400" y="136" text-anchor="middle" class="d-muted">G: dense contact conductance</text>
+          <text x="400" y="136" text-anchor="middle" class="d-muted">contact conductance</text>
           <line x1="250" y1="120" x2="296" y2="120" class="d-arrow" marker-end="url(#sc-a)"/>
           <line x1="500" y1="120" x2="546" y2="120" class="d-arrow" marker-end="url(#sc-a)"/>
-          <path d="M546,190 C 470,235 330,235 254,190" stroke="var(--warm)" stroke-width="2" fill="none" marker-end="url(#sc-w)"/>
-          <text x="400" y="244" text-anchor="middle" class="d-muted">accepted T_s → advance solid once → check 3 energy residuals</text>
+          <path d="M254,190 C 330,235 470,235 546,190" stroke="var(--warm)" stroke-width="2" fill="none" marker-end="url(#sc-w)"/>
+          <text x="400" y="244" text-anchor="middle" class="d-muted">accepted T_s → advance solid</text>
         </svg>
         </div>
-        <figcaption><b>Figure 4.</b> The solid enters the surface balance as a condensed linear response (<code>solid_phase._contact_conductance</code>, built from the factorised solid matrix with at most 32 right-hand sides at a time). The nonlinear part (wet/dry switching, evaporation) is solved only on the wall nodes.</figcaption>
+        <figcaption><b>Figure 5.</b> The solid enters the wall-node balance as a condensed linear response.</figcaption>
       </figure>
+
+      <details class="history"><summary>Background: how the contact conductance is built</summary>
+        <p><code>solid_phase._contact_conductance</code> builds \( G \) from the factorised solid matrix, with at most 32 right-hand sides at a time. A failed residual check stops the step with a coupled energy-balance error.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="layers">Growth layers: the swept-cell inventory <span class="level advanced">Advanced</span></h2>
-      <p>When an increment ends, the frozen mass at each wall node becomes geometry. <code>nodal_growth.grow_nodal_deposition</code> moves each wall vertex outward to make room for the ice, and the region swept by each panel becomes one <strong>swept cell</strong>: a quadrilateral (or a triangle where two vertices merged) between the old and the new wall. All the cells of one increment form one <strong>layer</strong>. <code>material_inventory.IceInventory</code> stores the layers in order; each cell keeps its polygon and its <em>fragments</em>: which panel the ice came from, its mass, its enthalpy at deposition, its density and conductivity.</p>
-      <p>The rules are strict (<code>IceInventory.validate</code>): consecutive layers share their interface exactly, earlier layers are never stretched, and the fragment volumes (mass/density) must fill each cell's geometric area. "Appending growth never stretches existing layers" (module docstring). Then <code>solid_growth.append_conducting_layer</code> triangulates the new cells and adds them to the conduction mesh without moving any old node.</p>
+      <p>What happens to the frozen mass at the end of an increment? It becomes geometry. The solver moves each wall vertex outward to make room for the ice. The region that one wall panel sweeps becomes one <strong>swept cell</strong>: a quadrilateral between the old and the new wall, or a triangle where two vertices merged. All the cells of one increment form one <strong>layer</strong>.</p>
+      <p>An ice inventory stores the layers in order. Each cell keeps its polygon and its <em>fragments</em>: which panel the ice came from, and its mass, density, conductivity and enthalpy at deposition. The inventory follows three strict rules:</p>
+      <ul>
+        <li>Consecutive layers share their interface exactly.</li>
+        <li>New growth never stretches an earlier layer.</li>
+        <li>The fragment volumes (mass over density) fill each cell's area.</li>
+      </ul>
+      <p>The solver then triangulates the new cells and adds them to the conduction mesh without moving any old node.</p>
+      <p>Figure 6 shows the same rime state at 630&nbsp;s, coloured by the time each layer was added. The first, dark layers lie on the clean PLA wall (1), and the youngest layer sits at the ice tip (2). The zoom shows single swept cells (3). Their edges continue the paths that the wall vertices (4) took through the increments.</p>
 
       <figure>
         <div class="frame"><img src="figures/solid_rime_layers.png" alt="Rime ice coloured by the time each growth layer was added, with a zoom on individual swept cells"></div>
-        <figcaption><b>Figure 5.</b> The same RG-15 rime state at 630&nbsp;s, now coloured by the time each layer was added. The checkpoint holds 258 layers, one per accepted increment (their durations add up to exactly 630&nbsp;s; increments shorter than 4&nbsp;s are halvings after a rejected growth step). <b>1</b>: the clean PLA wall; the first layers (dark) lie on it. <b>2</b>: the ice tip, where the youngest layer sits. <b>3</b>: one swept cell: the ice one panel swept in one increment. <b>4</b>: a wall vertex; the cell edges continue the paths the vertices took through the increments. At the tip the first layer was 43.5&nbsp;µm thick and the last 27.0&nbsp;µm. In the zoom, 15 layers (602-630&nbsp;s) alternate in two shades.</figcaption>
+        <figcaption><b>Figure 6.</b> The rime ice at 630&nbsp;s, coloured by the time each growth layer was added.</figcaption>
       </figure>
 
-      <p>Why keep this history at all, if conduction runs on the triangle mesh? Three reasons, all from the code:</p>
+      <p>The state holds 258 layers, one per accepted increment. Some increments are shorter than 4&nbsp;s, because the solver halves an increment after a rejected growth step. At the tip, the first layer was 43.5&nbsp;µm thick and the last 27.0&nbsp;µm.</p>
+      <p>Why keep this history at all, if conduction runs on the triangle mesh? There are three reasons:</p>
       <ul>
-        <li><strong>Material identity.</strong> Ice and substrate are told apart by geometry, never by their property values ("Material identity comes from geometry", ENTHALPY_CONDUCTION.md). The inventory is the geometric record.</li>
-        <li><strong>Audits.</strong> Every saved checkpoint (<code>nodal_checkpoint.save_nodal_checkpoint</code>, schema 2) re-validates the layers against the mesh and the energy ledger before writing.</li>
-        <li><strong>Later changes.</strong> When ice is cut back (recession) or re-resolved, the inventory changes type: <code>cut_inventory.CutIceInventory</code> keeps the clipped pieces with their provenance (schema 3), and <code>resolved_inventory.ResolvedIceInventory</code> ties each piece to a thermal material label on the mesh (schema 4). <code>load_nodal_checkpoint</code> reads all three.</li>
+        <li><strong>Material identity.</strong> The solver tells ice from substrate by geometry, never by property values. The inventory is that geometric record.</li>
+        <li><strong>Audits.</strong> Every saved checkpoint re-validates the layers against the mesh and the energy ledger before it is written.</li>
+        <li><strong>Later changes.</strong> When ice is cut back (recession) or re-resolved, the inventory changes form but keeps where each piece came from.</li>
       </ul>
       <div class="callout why"><div class="callout-title">Why it is done this way</div>
-        <p>A fragment's deposition enthalpy is history, not the current state. CONDUCTING_GROWTH.md insists: "Fragment enthalpies remain deposition provenance after conduction; do not reinitialize the current solid from them." The current temperature lives on the mesh nodes; the inventory says what material is where. When new triangles join old ones, shared nodes mix their temperatures (capacity-weighted), which conserves energy exactly but smooths locally. A zero-time study (runs/growth_projection_refinement_001) measured that this smoothing error decays about linearly with layer thickness.</p></div>
+        <p>The current temperature lives on the mesh nodes; the inventory only says what material is where. A fragment's deposition enthalpy is history, so the solver never restarts the solid from it. When new triangles join old ones, shared nodes mix their temperatures, weighted by heat capacity. This conserves energy exactly but smooths the field locally, by an error that shrinks about in proportion to the layer thickness.</p></div>
+
+      <details class="history"><summary>Background: names, rules and sources</summary>
+        <p>The growth step is <code>nodal_growth.grow_nodal_deposition</code>; the inventory is <code>material_inventory.IceInventory</code>, whose <code>validate</code> method enforces the three rules. <code>solid_growth.append_conducting_layer</code> adds the new triangles. Checkpoints are written by <code>nodal_checkpoint.save_nodal_checkpoint</code> (schema 2); <code>cut_inventory.CutIceInventory</code> is schema 3 and <code>resolved_inventory.ResolvedIceInventory</code> schema 4; <code>load_nodal_checkpoint</code> reads all three. The material-identity rule is in ENTHALPY_CONDUCTION.md, the deposition-enthalpy rule in CONDUCTING_GROWTH.md. The smoothing error was measured in a zero-time study, <code>runs/growth_projection_refinement_001</code>. Figure 6 uses the same checkpoint as Figure 4.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="enthalpy">Enthalpy: melting and freezing inside the solid <span class="level advanced">Advanced</span></h2>
-      <p>Rung 4 is a <em>cold</em> model: <code>SolidFEM</code> has no phase change, and the nodal path rejects any solid node above \( T_m \) ("Nodal solid temperature requires unsupported phase/range"). For glaze, the ice at the surface sits at 0&nbsp;°C under a liquid film, and warm water can melt into it. Temperature alone cannot describe a node that is half ice and half water: both are at exactly 0&nbsp;°C. The fix is to use <strong>enthalpy</strong> \( H \) (energy content, J per metre of span) as the unknown, and derive temperature and liquid fraction from it.</p>
-      <p>With liquid water at \( T_m \) as zero, a node holding water mass \( m \) (ice plus liquid) and non-melting capacity \( C \) (the skin) follows (<code>docs/ENTHALPY_CONDUCTION.md</code>):</p>
+      <p>How can the solid melt? In rung 4 it cannot: it is a <em>cold</em> model, and the cold rime path rejects any solid node above \( T_m \). In glaze, though, the ice surface sits at 0&nbsp;°C under a liquid film, and warm water can melt into it. Temperature alone cannot describe a node that is half ice and half water, because both halves are at exactly 0&nbsp;°C. The fix is to make <strong>enthalpy</strong> \( H \), the energy content in J per metre of span, the unknown, and to derive temperature and liquid fraction from it.</p>
+      <p>Take liquid water at \( T_m \) as zero again. A node holds a water mass \( m \) (ice plus liquid) and a non-melting heat capacity \( C \) from the skin. Its enthalpy then follows three branches:</p>
       $$ H = \begin{cases} -m L_f + (C + m c_i)(T - T_m) & \text{cold ice},\ H &lt; -mL_f \\ \text{any value in } [-mL_f,\,0],\ T = T_m & \text{mixed, liquid } m + H/L_f \\ (C + m c_w)(T - T_m) & \text{warm liquid},\ H &gt; 0 \end{cases} $$
+      <p>Figure 7 draws this relation. Cold ice and warm water each follow a straight line, with slopes set by the specific heats \( c_i \) of ice and \( c_w \) of water. Between them, the temperature stays at \( T_m \) while the enthalpy climbs by \( mL_f \) and the liquid share goes from 0 to 1. There is no artificial "mushy" temperature range: the jump is exact. The two kinks, at \( H = -mL_f \) and \( H = 0 \), are where most numerical trouble starts (<a href="glaze.html">Step 10</a>).</p>
 
       <figure>
         <div class="frame diagram-frame">
@@ -319,11 +390,11 @@ def residual(trial):
           <text x="432" y="190" class="d-muted">liquid = m + H/L_f</text>
           <text x="245" y="160" class="d-muted" text-anchor="middle">latent jump m L_f</text>
           <path d="M330,232 L330,95" stroke="var(--muted)" stroke-width="1" marker-end="url(#eh-a)"/>
-          <text x="432" y="248" class="d-muted">H = −m L_f (just frozen)</text>
-          <text x="432" y="118" class="d-muted">H = 0 (just melted)</text>
+          <text x="432" y="248" class="d-muted">just frozen</text>
+          <text x="432" y="118" class="d-muted">just melted</text>
         </svg>
         </div>
-        <figcaption><b>Figure 6.</b> The sharp enthalpy-temperature relation of <code>enthalpy_conduction.equilibrium</code> (not to scale). Along the vertical segment the temperature stays at \( T_m \) while the liquid fraction goes from 0 to 1. There is no artificial "mushy" temperature range: the jump is exact. The two kinks, at \( H = -mL_f \) and \( H = 0 \), are where most numerical trouble starts (<a href="glaze.html">Step 10</a>).</figcaption>
+        <figcaption><b>Figure 7.</b> Enthalpy against temperature for one node, with the latent jump at the melting point (not to scale).</figcaption>
       </figure>
 
 <pre><code class="language-python">cold=h &lt; -m*LF; warm=h&gt;0
@@ -333,9 +404,16 @@ temperature=np.where(warm,h/cw,temperature)
 liquid=np.where(cold,0.,np.where(warm,m,m+h/LF))
 </code></pre>
       <div class="code-src">icing/enthalpy_conduction.py, equilibrium() (excerpt)</div>
-      <p>One time step of <code>advance_enthalpy</code> then solves, for every node at once, the backward-Euler balance</p>
-      $$ H^{new} - H^{old} + \Delta t\,\big[K\,(T(H^{new}) - T_m) + R\,T(H^{new}) - b\big] = \Delta t\,P. $$
-      <p>The temperature is a non-smooth function of \( H \) (flat on the plateau), so this is a non-smooth nonlinear system. The solver tries, in order, a <strong>primal-dual active set</strong> (fix each node's branch, cold, plateau or warm, solve the resulting linear system exactly, reassign branches, repeat), a line-searched semismooth Newton method, a smoothed convex Newton continuation, and finally Gauss-Seidel sweeps that invert each scalar balance exactly. All paths share the same acceptance test: every nodal residual within \( 10^{-9} \) relative plus a floating-point bound, temperatures in 223.15-313.15&nbsp;K, and a global energy audit. A failure raises <code>ThermalStepLimit</code> ("reduce timestep"); nothing is clipped.</p>
+      <p>The excerpt applies the three branches node by node. One time step then solves, for every node at once, the backward-Euler balance</p>
+      $$ H^{new} - H^{old} + \Delta t\,\big[K\,(T(H^{new}) - T_m) + R\,T(H^{new}) - b\big] = \Delta t\,P, $$
+      <p>where \( T(H) \) is the temperature that the three branches give for an enthalpy. That temperature is flat on the plateau, so it is not a smooth function of \( H \), and the system is a non-smooth nonlinear one. The solver tries up to four methods, in order:</p>
+      <ol>
+        <li>A <strong>primal-dual active set</strong>: fix each node's branch (cold, plateau or warm), solve the resulting linear system exactly, reassign the branches, and repeat.</li>
+        <li>A semismooth Newton method with a line search.</li>
+        <li>A smoothed convex Newton continuation.</li>
+        <li>Gauss-Seidel sweeps that solve each node's own balance exactly.</li>
+      </ol>
+      <p>All four share one acceptance test. Every nodal residual must be within \( 10^{-9} \) relative, plus a floating-point bound. Every temperature must lie between 223.15 and 313.15&nbsp;K. And a global energy audit must close. If the test fails, the step stops and asks for a shorter time step. Nothing is clipped.</p>
 <pre><code class="language-python">balance=h-old+dt*(stiffness@theta-forcing)
 if (not np.isfinite(h).all() or np.any(abs(balance)&gt;1e-9*scale+roundoff(theta))
         or np.any(t&lt;223.15) or np.any(t&gt;313.15)):
@@ -347,21 +425,26 @@ if abs(error)&gt;1e-9*max(1.,float(np.sum(abs(h-old)+dt*(abs(p)+abs(boundary_pow
 </code></pre>
       <div class="code-src">icing/enthalpy_conduction.py, advance_enthalpy() (end of function, simplified)</div>
 
-      <p>Two helpers make the enthalpy solid usable with growing ice:</p>
+      <p>Two helpers make the enthalpy solid work with growing ice:</p>
       <ul>
-        <li><code>element_phase.partition_enthalpy</code> splits each node's ice and liquid back onto the triangles around it, in the same equal-thirds shares used to lump them. It "retains melt location" so later steps know <em>which elements</em> hold water; it does not invent a sharp front inside a triangle.</li>
-        <li><code>enthalpy_growth.append_enthalpy_layer</code> adds new frozen ice to the mesh while copying the old nodal enthalpy verbatim. The older temperature-only append (<code>append_conducting_layer</code>) could not, because a node at exactly 0&nbsp;°C may hold any amount of latent energy. New element mass and enthalpy are lumped to corners; shared nodes re-equilibrate, which COLUMN_ICE_GROWTH.md warns "may melt some newly added ice beside warm retained material" as a projection effect.</li>
+        <li>The first splits each node's ice and liquid back onto the triangles around it, in the same equal-thirds shares used to lump them. Later steps then know which triangles hold water. The split does not invent a sharp front inside a triangle.</li>
+        <li>The second adds new frozen ice to the mesh and copies the old nodal enthalpy unchanged. The temperature-only append of rung 4 cannot do this, because a node at exactly 0&nbsp;°C may hold any amount of latent energy. Shared nodes then re-equilibrate, which can melt some newly added ice next to warm older material.</li>
       </ul>
-      <p>On the glaze path the solid enthalpy, the solid water mass and the substrate capacity are stored explicitly in a <code>CoupledColumnHistory</code> (<code>coupled_column_checkpoint.py</code>), together with the film columns on top; <a href="glaze.html">Step 10</a> follows that story.</p>
+      <p>On the glaze path, the checkpoint stores the solid enthalpy, the solid water mass and the skin's heat capacity explicitly, together with the film columns on top. <a href="glaze.html">Step 10</a> follows that story.</p>
+
+      <details class="history"><summary>Background: names and sources</summary>
+        <p>New element mass and enthalpy are lumped to the corners before shared nodes re-equilibrate. The cold path's refusal reads "Nodal solid temperature requires unsupported phase/range". The enthalpy relation is documented in docs/ENTHALPY_CONDUCTION.md. A failed step raises <code>ThermalStepLimit</code>. The helpers are <code>element_phase.partition_enthalpy</code> and <code>enthalpy_growth.append_enthalpy_layer</code>; the projection side effect is noted in COLUMN_ICE_GROWTH.md. The glaze checkpoint is <code>CoupledColumnHistory</code> in <code>coupled_column_checkpoint.py</code>.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="remesh">Remeshing the solid without losing heat <span class="level advanced">Advanced</span></h2>
-      <p>Appending a layer per increment never removes a node. On the glaze path, where ice is promoted in thin layers, the solid mesh of RG-15 case 3.2 had grown to 63,606 nodes by 1200&nbsp;s, with minimum angles of 0.04° and 15&nbsp;% positive off-diagonal matrix entries (GLAZE_ISSUE_HISTORY O10, GLAZE_ROBUSTNESS R26). Positive off-diagonals mean the matrix is no longer an M-matrix, so the discrete solution can overshoot. Three tools exist to keep the solid mesh healthy:</p>
+      <p>Why remesh the solid at all? Appending a layer per increment never removes a node. On the glaze path, ice joins the solid in thin layers, so the mesh fills with long, flat triangles. Without remeshing, the solid of RG-15 glaze case 3.2 grew to 63,606 nodes by 1200&nbsp;s, with angles as small as 0.04°. About 15&nbsp;% of its matrix's off-diagonal entries were positive, so computed temperatures could overshoot. Three tools keep the solid mesh healthy:</p>
       <ul>
-        <li><strong>Conservative transfer</strong>, <code>solid_remap.transfer_solid_temperature</code>: given any new conforming mesh of the same domain, intersect every old/new triangle pair exactly, integrate products of the linear shape functions, weight by heat capacity, and divide by the new nodal capacity. Triangles that did not change copy their contribution exactly. The result conserves sensible energy to round-off, keeps every temperature inside the old range, and refuses to mix two material regions (docs/SOLID_REMESH_TRANSFER.md).</li>
-        <li><strong>Bounded coarsening</strong> for the rime path, <code>solid_maintenance.maintain_nodal_solid</code> (case option <code>solid_maintenance</code>): remove interior nodes on edges shorter than <code>min_edge</code> by ear-clipping the node's star, only if the local quality improves and all incident triangles share one material label, then transfer as above.</li>
-        <li><strong>Gmsh re-triangulation</strong> for the glaze path, <code>coupled_solid_remesh.remesh_coupled_ice</code> (glaze control <code>solid_remesh</code>): every connected ice component is re-meshed with all its boundary vertices and material interfaces fixed. The water's specific enthalpy is projected with the same positive overlap transfer, the mass is normalised (the factor must differ from one by round-off only) and a uniform shift closes the last round-off in energy.</li>
+        <li><strong>Conservative transfer.</strong> Given any new mesh of the same domain, the solver intersects every old/new triangle pair exactly and integrates the overlaps, weighted by heat capacity. The result conserves sensible energy to round-off and keeps every temperature inside the old range. It refuses to mix two material regions.</li>
+        <li><strong>Bounded coarsening</strong>, for the cold rime path. The solver removes interior nodes on very short edges and refills the hole around each one. It does so only if the local mesh quality improves and all the triangles around the node are one material. The temperatures are then transferred as above. You switch it on with the case option <code>solid_maintenance</code>.</li>
+        <li><strong>Gmsh re-triangulation</strong>, for the glaze path. Gmsh, an open-source mesh generator, re-meshes every connected piece of ice. All boundary vertices and all material interfaces stay fixed. The water's specific enthalpy moves with the same overlap transfer. The ice mass is then rescaled to the old total, and a uniform shift of the specific enthalpy closes the last round-off in energy. The glaze control <code>solid_remesh</code> switches it on: it then runs at every shot end and whenever a set number of solid nodes has been added. It is off by default.</li>
       </ul>
+      <p>Which edges count as material interfaces? The solver sorts triangles into groups whose conductivity and heat capacity agree to within about one part in a billion. Edges between groups stay fixed; inside a group, Gmsh may re-triangulate freely. Ice whose properties differ only by round-off is therefore re-meshed mostly as one piece, while porous ice of a different density keeps its boundary.</p>
 <pre><code class="language-python">remap=transfer_solid_temperature(old_sub,new_sub,specific[nodes])
 old_mass=float(element[region].sum())
 mass=new_sub.volumetric_capacity*new_sub.area/CI
@@ -372,30 +455,54 @@ if abs(factor-1)&gt;NORMALIZATION_LIMIT:
 shift=(old_energy-float(nodal@remap.temperature))/old_mass
 </code></pre>
       <div class="code-src">icing/coupled_solid_remesh.py, _remesh() (simplified)</div>
+      <p>The excerpt shows the two closures. The mass rescaling stops with an error if its factor is more than round-off away from one, and the shift then closes the energy. A piece of ice that cannot be meshed or fails a check stays exactly as it was.</p>
+      <p>Figure 8 shows the glaze re-triangulation on a real state: RG-15 glaze case 3.1 at 1198&nbsp;s. The bottom row zooms into the orange box. Before (1, 2), every promotion of ice into the solid had left a layer of thin triangles, seen in the zoom as stacked slivers. Afterwards, the same view holds 168 ice triangles instead of 548. The wall vertices (3) and the ice/PLA interface (4) are kept exactly, so the film columns and the CFD wall do not change.</p>
 
       <figure>
         <div class="frame"><img src="figures/solid_remesh_before_after.png" alt="Solid mesh of glaze ice before and after Gmsh re-triangulation, wide view and zoom"></div>
-        <figcaption><b>Figure 7.</b> <code>remesh_coupled_ice</code> run locally (Gmsh 4.13.1, 5&nbsp;s) on the returned RG-15 glaze 3.1 checkpoint at 1198&nbsp;s (<code>runs/nibi/glz81_31/.../shot_07/ice/slot_0</code>). Top: the leading edge; bottom: the orange box. <b>1, 2</b>: before, every promotion left a layer of thin triangles along the wall; in the zoom they are stacked slivers (shape quality as low as 0.002, where 1 is equilateral). After: 168 ice triangles instead of 548 in the top view; 4 instead of 109 have quality below 0.05. <b>3</b>: wall vertices are kept exactly, so the film columns and the CFD wall are untouched. <b>4</b>: the ice/PLA interface is kept exactly. Whole mesh: 15,087 → 14,609 nodes (the run's own remesh at 1200&nbsp;s also ended at 14,609), positive off-diagonal fraction 1.12&nbsp;% → 0.25&nbsp;%, mass change 2.8×10⁻¹⁷&nbsp;kg/m, energy change 0&nbsp;J/m, temperature range unchanged (−1.79 to 0&nbsp;°C). The minimum angle (0.055°) does not change: it is the taper of the deposit edge, fixed by the boundary.</figcaption>
+        <figcaption><b>Figure 8.</b> Glaze ice of RG-15 case 3.1 at 1198&nbsp;s, before and after re-triangulation.</figcaption>
       </figure>
 
+      <p>The table gives the numbers. Shape quality is 1 for an equilateral triangle and near 0 for a sliver.</p>
+      <div class="table-wrap"><table>
+        <tr><th>Quantity</th><th>Before</th><th>After</th></tr>
+        <tr><td>Ice triangles in the top view</td><td>548</td><td>168</td></tr>
+        <tr><td>Of those, shape quality below 0.05</td><td>109</td><td>4</td></tr>
+        <tr><td>Nodes, whole mesh</td><td>15,087</td><td>14,609</td></tr>
+        <tr><td>Positive off-diagonal entries</td><td>1.12&nbsp;%</td><td>0.25&nbsp;%</td></tr>
+        <tr><td>Temperature range</td><td>−1.79 to 0&nbsp;°C</td><td>−1.79 to 0&nbsp;°C</td></tr>
+        <tr><td>Change in water mass</td><td colspan="2">2.8×10⁻¹⁷&nbsp;kg/m</td></tr>
+        <tr><td>Change in energy</td><td colspan="2">0&nbsp;J/m</td></tr>
+      </table></div>
+      <p>The minimum angle barely changes (0.055° to 0.056°): it is the taper of the deposit edge, which the fixed boundary sets.</p>
+
       <div class="callout limits"><div class="callout-title">What remeshing costs physically</div>
-        <p>The projection smooths gradients inside the ice; it is "not point interpolation" (module docstring). The 2026-11-12 entry of PHYSICS_REVIEW.md measured the effect on RG-15 3.1 shot 1: total ice +0.011&nbsp;% with three remeshes, film −0.2&nbsp;%. It also records a cost limit: the overlap search is a Python loop, and a first remesh of the un-remeshed 63,606-node state did not finish in 25 minutes. Hence the advice to enable it from the first shot.</p></div>
+        <p>The projection smooths temperature gradients inside the ice; it is not point interpolation. On RG-15 case 3.1, shot 1, three remeshes changed the total ice by +0.011&nbsp;% and the film by −0.2&nbsp;%. The overlap search is also slow, because it is a Python loop. A first remesh of the 63,606-node state did not finish in 25 minutes, so enable remeshing from the first shot.</p></div>
+
+      <details class="history"><summary>Evidence: sources, interface rule and Figure 8</summary>
+        <p>The 63,606-node state is GLAZE_ISSUE_HISTORY O10 and GLAZE_ROBUSTNESS R26. The transfer is <code>solid_remap.transfer_solid_temperature</code> (docs/SOLID_REMESH_TRANSFER.md). Coarsening is <code>solid_maintenance.maintain_nodal_solid</code>, which removes nodes on edges shorter than <code>min_edge</code> by ear-clipping the node's star. The glaze re-triangulation is <code>coupled_solid_remesh.remesh_coupled_ice</code>; the cost and the shot-1 effect are in the 2026-11-12 entry of PHYSICS_REVIEW.md.</p>
+        <p>The interface rule is <code>wall_refinement._interface_edges</code>, shared by the ice remesh and the optional shot-end wall refinement (<code>coupled_wall_refinement.py</code>, glaze control <code>wall_refinement</code>, off by default). When that refinement splits stretched wall panels, the same re-triangulation inserts the new wall vertices; otherwise all wall vertices stay fixed. It bins each property on a fixed logarithmic grid of half the 10⁻⁹ tolerance (<code>solid_remap.MATERIAL_TOLERANCE</code>). Binning makes "same material" transitive, so every free region spans less than the tolerance and passes the transfer's material check. A pairwise rule failed on density-model ice, whose density drifts smoothly between neighbours: a chain of small steps joined triangles that the check then refused (GLAZE_ROBUSTNESS R50, R51). The transfer's coverage audit also has an absolute floor for clipping round-off, so needle triangles do not fail it (R51). The porous-ice option is the glaze control <code>accretion_density</code> (<code>icing/accretion_density.py</code>, docs/DENSITY_MODEL.md; conductivity after Zheng and List 1996).</p>
+        <p>Figure 8: <code>remesh_coupled_ice</code> run locally with Gmsh 4.13.1 on <code>runs/nibi/glz81_31/.../shot_07/ice/slot_0</code>, with the code current on 2026-11-29; the numbers match the earlier run of this figure, and the run's own remesh at 1200&nbsp;s also ended at 14,609 nodes. Script <code>_build/fig_solid.py</code>.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="stefan">Checking against an exact answer: the Stefan problem <span class="level advanced">Advanced</span></h2>
-      <p>Conservation checks show that no energy is lost. They do not show that the energy goes to the right place at the right time. For that the project uses the classical <strong>one-phase Stefan problem</strong>: liquid water at \( T_m \) freezes onto a wall held at a cold temperature \( T_c \). Nothing else happens: no air, no evaporation. It has an exact similarity solution (PHYSICS_REVIEW.md, "Governing thermal balance"):</p>
-      $$ s(t) = 2\lambda\sqrt{\alpha t}, \qquad \lambda\, e^{\lambda^2}\,\mathrm{erf}(\lambda) = \frac{c_i (T_m - T_c)}{L_f \sqrt{\pi}}, \qquad \alpha = \frac{k}{\rho c_i}, $$
-      <p>where \( s \) is the ice thickness. With \( T_c = -10 \)&nbsp;°C, \( k = 2.2 \), \( \rho = 917 \), the Stefan number is 0.0629 and \( \lambda = 0.1756 \) (<code>runs/stefan_growth_verification_001/report.json</code>). Three independent tools check three rungs of the ladder:</p>
+      <p>Conservation checks show that no energy is lost. They do not show that energy goes to the right place at the right time. For that, the project uses the classical <strong>one-phase Stefan problem</strong>. Liquid water at \( T_m \) freezes onto a wall held at a cold temperature \( T_c \), with no air and no evaporation. The problem has an exact similarity solution:</p>
+      $$ s(t) = 2\lambda\sqrt{\alpha t}, \qquad \lambda\, e^{\lambda^2}\,\mathrm{erf}(\lambda) = \frac{c_i (T_m - T_c)}{L_f \sqrt{\pi}}, \qquad \alpha = \frac{k}{\rho c_i}. $$
+      <p>Here \( s \) is the ice thickness, \( \alpha \) the thermal diffusivity of ice, and \( \lambda \) a constant set by the middle equation. Take \( T_c = -10 \)&nbsp;°C, \( k = 2.2 \) and \( \rho = 917 \). The Stefan number \( c_i (T_m - T_c)/L_f \), the ratio of sensible to latent heat, is then 0.0629, and \( \lambda = 0.1756 \). Three tools check three rungs of the ladder:</p>
       <ul>
-        <li><code>tools/verify_stefan_growth.py</code>: the growing column (rung 3), from 1 to 3&nbsp;s, cells and steps refined together.</li>
-        <li><code>tools/verify_nodal_stefan_growth.py</code>: the 2D nodal solid with layer insertion (rung 4), report in <code>runs/stefan_growth_001</code>.</li>
-        <li><code>tools/run_coupled_stefan_matrix.py</code>: the coupled enthalpy history of the glaze path (rung 5), here as <em>melting</em> with an imposed similarity heat flux; a 3×3 space/time matrix run by the user (<code>tmp/coupled-stefan-matrix-1</code>, docs/COUPLED_STEFAN_RETURN.md).</li>
+        <li>The growing column (rung 3), from 1 to 3&nbsp;s, with cells and time steps refined together.</li>
+        <li>The 2D nodal solid with layer insertion (rung 4).</li>
+        <li>The enthalpy solid of the glaze path (rung 5). This test runs a melting version of the problem, driven by the exact heat flux of its similarity solution. It covers a 3 × 3 matrix of space and time resolutions, run by the user.</li>
       </ul>
+      <p>Figure 9 shows the results. On the left, the column benchmark is recomputed for this page: all three resolutions sit on the exact curve, and the inset matches the exact temperature profile. On the right, the front error falls with refinement for all three tools. The column and the 2D nodal solid both halve their error at each refinement. That is first-order convergence, as expected when ice joins after each conduction step.</p>
 
       <figure>
         <div class="frame"><img src="figures/solid_stefan.png" alt="Stefan problem: computed and exact ice thickness over time, and error versus refinement for three models"></div>
-        <figcaption><b>Figure 8.</b> Left: the column benchmark recomputed here with the loop of <code>verify_stefan_growth.py</code> (0.3&nbsp;s of computing). All three resolutions sit on the exact curve; the inset compares the final temperature profile with the exact erf profile. Final thickness errors 0.270&nbsp;%, 0.135&nbsp;%, 0.067&nbsp;%, identical to the saved report. Right: relative front error against refinement for the three tools. Growth by column and by 2D nodal solid both halve their error at every refinement: first-order convergence, as expected from adding ice after each conduction step. The coupled melting matrix (diagonal 32/64, 64/128, 128/256 cells/steps) falls from 1.99&nbsp;% to 0.34&nbsp;% and then flattens: its report shows the remaining error is set by the initial nodal projection and space, not by time (time change 0.005&nbsp;%, space change 0.75&nbsp;%).</figcaption>
+        <figcaption><b>Figure 9.</b> Stefan benchmark: column-model thickness over time, and front error against refinement for three models.</figcaption>
       </figure>
+
+      <p>The melting test behaves differently. Along the diagonal of its matrix, the error falls from 1.99&nbsp;% to 0.34&nbsp;% and then flattens. Its report shows why: the remaining error comes from the initial projection onto the nodes and from the space resolution, not from the time step.</p>
 
       <div class="table-wrap"><table>
         <tr><th>Benchmark</th><th>Finest error</th><th>Energy residual</th><th>Source</th></tr>
@@ -403,26 +510,31 @@ shift=(old_energy-float(nodal@remap.temperature))/old_mass
         <tr><td>2D nodal growth (32 layers, 32 steps)</td><td>0.150&nbsp;%</td><td>6×10⁻⁸ J/m</td><td>runs/stefan_growth_001</td></tr>
         <tr><td>Coupled enthalpy melting (128 cells, 256 steps)</td><td>0.337&nbsp;% (limit 2&nbsp;%)</td><td>2.3×10⁻⁹ J/m</td><td>tmp/coupled-stefan-matrix-1</td></tr>
       </table></div>
-      <p>Two follow-up studies separate the refinement axes for the nodal solid. At a fixed initial mesh the error still halves with growth/time refinement (ratios 0.489-0.495, <code>runs/stefan_refinement_axes_001</code>), and refining only the new layers (1 to 8 subdivisions) changes the error from 0.303012&nbsp;% to 0.302906&nbsp;% (<code>runs/stefan_new_layer_resolution_002</code>). The conclusion recorded in PHYSICS_REVIEW.md: in this test the timing of growth updates dominates the error, not spatial resolution.</p>
+      <p>Two follow-up studies separate the refinement axes for the nodal solid. With the initial mesh held fixed, the error still halves with each refinement of growth and time. Refining only the new layers barely changes it. So in this test, the timing of growth updates dominates the error, not the spatial resolution.</p>
       <div class="callout limits"><div class="callout-title">What the Stefan checks do not show</div>
-        <p>Every report carries <code>"physical_validation": false</code>. These are planar, pure-ice problems with the front forced to be flat. They verify that the discrete equations converge to the continuum equations. They say nothing about the heat-transfer coefficient, droplet collection, curved fronts, runback or real ice shapes. PHYSICS_REVIEW.md: "This verifies a special freezing problem, not airfoil icing experiments."</p></div>
+        <p>Every report states that it is not a physical validation. These are flat, pure-ice problems. They verify that the discrete equations converge to the continuum equations. They say nothing about the heat-transfer coefficient, droplet collection, curved fronts, runback or real ice shapes.</p></div>
+
+      <details class="history"><summary>Evidence: tools, reports and Figure 9 data</summary>
+        <p>Tools: <code>tools/verify_stefan_growth.py</code> (column), <code>tools/verify_nodal_stefan_growth.py</code> (nodal solid, report in <code>runs/stefan_growth_001</code>), <code>tools/run_coupled_stefan_matrix.py</code> (melting matrix in <code>tmp/coupled-stefan-matrix-1</code>, docs/COUPLED_STEFAN_RETURN.md; there, changing the time step moved the front by 0.005&nbsp;% and changing the space resolution by 0.75&nbsp;%). The similarity solution and \( \lambda \) are in PHYSICS_REVIEW.md, "Governing thermal balance", and <code>runs/stefan_growth_verification_001/report.json</code>. Every report carries <code>"physical_validation": false</code>. The refinement-axis studies are <code>runs/stefan_refinement_axes_001</code> (error ratios 0.489-0.495) and <code>runs/stefan_new_layer_resolution_002</code> (0.303012&nbsp;% to 0.302906&nbsp;%).</p>
+        <p>Figure 9, left: the loop of <code>verify_stefan_growth.py</code>, rerun for this page in 0.3&nbsp;s; its errors equal the saved report. Right: the column errors from that rerun; the nodal errors (0.61705, 0.30281, 0.15002&nbsp;%) as recorded in PHYSICS_REVIEW.md; the melting matrix diagonal (32/64, 64/128, 128/256 cells/steps) from <code>tmp/coupled-stefan-matrix-1</code>. Script <code>_build/fig_solid.py</code>.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="limits">Assumptions and limits <span class="level advanced">Advanced</span></h2>
       <div class="callout limits"><div class="callout-title">Assumptions and limits</div>
         <ul>
-          <li><strong>Perfect contact.</strong> Ice and substrate, and successive ice layers, are bonded without contact resistance (<code>advance_column</code>: "perfect thermal contact").</li>
-          <li><strong>Constant, isotropic properties.</strong> Ice \( k = 2.2 \), \( c_i = 2100 \); no temperature dependence. Liquid inside the enthalpy solid does not change the element conductivity ("Conductivity is held fixed", ENTHALPY_CONDUCTION.md).</li>
-          <li><strong>Lagged growth.</strong> New ice joins the mesh after the conduction step; the error is first order in the growth increment (Stefan studies above).</li>
-          <li><strong>Interface smoothing.</strong> Adding layers and remeshing mix nodal temperatures conservatively but not locally exactly.</li>
-          <li><strong>Equilibrium phase change.</strong> No supercooled liquid inside the solid, no nucleation kinetics; no liquid flow inside melted solid elements.</li>
-          <li><strong>Cold nodal path.</strong> The rime path cannot represent melting; a warm dry wall is reported as unsupported.</li>
-          <li><strong>Mesh quality.</strong> Linear triangles with obtuse angles do not guarantee a discrete maximum principle; the remesh tools reduce but do not remove this (minimum angle is set by the deposit edge).</li>
-          <li><strong>Validation.</strong> The solid models are verified against exact solutions and conservation checks. No comparison of measured ice or substrate temperatures has been made.</li>
+          <li><strong>Perfect contact.</strong> Ice and substrate, and successive ice layers, are bonded with no contact resistance.</li>
+          <li><strong>Constant, isotropic properties.</strong> Each triangle keeps its conductivity and heat capacity, with no temperature dependence. Ice has \( k = 2.2 \) W/(m&nbsp;K) and \( c_i = 2100 \) J/(kg&nbsp;K), unless the optional porous-ice setting lowers its density and conductivity. Liquid inside the enthalpy solid does not change the element conductivity.</li>
+          <li><strong>Lagged growth.</strong> New ice joins the mesh after the conduction step, so the error is first order in the growth increment (see the Stefan studies above).</li>
+          <li><strong>Interface smoothing.</strong> Adding layers and remeshing mix nodal temperatures in a way that conserves energy but is not exact locally.</li>
+          <li><strong>Equilibrium phase change.</strong> No supercooled liquid or nucleation kinetics inside the solid, and liquid in melted elements does not flow.</li>
+          <li><strong>Cold rime path.</strong> It cannot represent melting and reports a warm dry wall as unsupported. Current rime campaigns use the glaze path, which can.</li>
+          <li><strong>Mesh quality.</strong> With obtuse triangles, computed temperatures can overshoot. Remeshing reduces this but cannot remove it, because the deposit edge sets the minimum angle.</li>
+          <li><strong>Validation.</strong> The solid models are verified against exact solutions and conservation checks. No comparison with measured ice or substrate temperatures has been made.</li>
         </ul></div>
 
       <div class="callout code"><div class="callout-title">Where it lives</div>
-        <p><code>icing/substrate.py</code> → <code>advance_slab</code>, <code>advance_column</code> · <code>icing/thermal_coupling.py</code> → <code>phase_with_substrate</code>, <code>phase_with_column</code> · <code>icing/ice_column.py</code> → <code>grow_column</code> · <code>icing/column_remap.py</code> → <code>remesh_column</code> · <code>icing/solid_fem.py</code> → <code>SolidFEM</code> · <code>icing/solid_phase.py</code> → <code>_phase_with_contact</code> · <code>icing/nodal_increment.py</code>, <code>nodal_snapshot.py</code>, <code>nodal_coupling.py</code>, <code>nodal_checkpoint.py</code> · <code>icing/material_inventory.py</code>, <code>cut_inventory.py</code>, <code>resolved_inventory.py</code> · <code>icing/solid_growth.py</code> → <code>append_conducting_layer</code> · <code>icing/enthalpy_conduction.py</code> → <code>equilibrium</code>, <code>advance_enthalpy</code> · <code>icing/element_phase.py</code> · <code>icing/enthalpy_growth.py</code> · <code>icing/solid_remap.py</code>, <code>solid_maintenance.py</code>, <code>coupled_solid_remesh.py</code> · <code>tools/verify_stefan_growth.py</code>, <code>verify_nodal_stefan_growth.py</code>, <code>run_coupled_stefan_matrix.py</code>. Figures: <code>_build/fig_solid.py</code>.</p></div>
+        <p><code>icing/thermo.py</code> → <code>ThermalEnvironment.substrate_conductance</code> · <code>icing run</code>, <code>icing run-nodal</code>, <code>icing run-coupled</code> · <code>icing/substrate.py</code> → <code>advance_slab</code>, <code>advance_column</code> · <code>icing/thermal_coupling.py</code> → <code>phase_with_substrate</code>, <code>phase_with_column</code>, <code>_phase_response</code> · <code>icing/ice_column.py</code> → <code>grow_column</code> · <code>icing/column_remap.py</code> → <code>remesh_column</code> · <code>icing/solid_fem.py</code> → <code>SolidFEM</code> · <code>icing/solid_phase.py</code> → <code>_phase_with_contact</code>, <code>_contact_conductance</code> · <code>icing/nodal_increment.py</code>, <code>nodal_snapshot.py</code>, <code>nodal_coupling.py</code>, <code>nodal_growth.py</code>, <code>nodal_checkpoint.py</code> · <code>icing/material_inventory.py</code>, <code>cut_inventory.py</code>, <code>resolved_inventory.py</code> · <code>icing/solid_growth.py</code> → <code>append_conducting_layer</code> · <code>icing/enthalpy_conduction.py</code> → <code>equilibrium</code>, <code>advance_enthalpy</code> · <code>icing/element_phase.py</code> · <code>icing/enthalpy_growth.py</code> · <code>icing/solid_remap.py</code>, <code>solid_maintenance.py</code>, <code>coupled_solid_remesh.py</code>, <code>wall_refinement.py</code> → <code>_interface_edges</code> · <code>coupled_wall_refinement.py</code> · <code>icing/accretion_density.py</code> (glaze control <code>accretion_density</code>) · <code>tools/verify_stefan_growth.py</code>, <code>verify_nodal_stefan_growth.py</code>, <code>run_coupled_stefan_matrix.py</code>. Figures: <code>_build/fig_solid.py</code>.</p></div>
     </article>
   </main>
 </div>

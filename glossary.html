@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -33,6 +33,8 @@
       <dl class="gloss" id="gloss">
         <dt>Absorbing exit (runoff exit) <span class="see"><a href="film.html">film</a></span></dt>
         <dd>A point on the wall where outgoing film water leaves the model and nothing comes back in. Exits are placed at sharp convex corners of the clean wall; the water and its energy are booked as runoff.</dd>
+        <dt>Accretion density <span class="see"><a href="glaze.html">glaze</a></span></dt>
+        <dd>The bulk density given to new ice, which sets how far a kilogram of ice moves the wall. On the glaze path it depends on how the ice formed: droplets frozen one by one on a dry wall trap air (a rime density from Macklin's parameter), ice frozen from a film is nearly solid (917&nbsp;kg/m³), and frost from vapour is far lighter.</dd>
         <dt>Anchor <span class="see"><a href="campaign.html">campaign</a></span></dt>
         <dd>The set of hashes that ties a checkpoint to the inputs, code and library versions that produced it. A restart with a different anchor is refused.</dd>
         <dt>Backward Euler <span class="see"><a href="solid.html">solid</a></span></dt>
@@ -63,6 +65,8 @@
         <dd>New ice divided by all water supplied to a panel over a step (initial film + impingement + incoming runback). \(n=1\) is rime; \(n&lt;1\) leaves a film (glaze).</dd>
         <dt>Front merging <span class="see"><a href="growth.html">growth</a></span></dt>
         <dd>Removing wall vertices where two growth fronts converge in a concave pocket, filling the pocket conservatively, so the wall does not fold over itself.</dd>
+        <dt>Frost (vapour deposition) <span class="see"><a href="thermo.html">energy balance</a></span></dt>
+        <dd>Ice deposited directly from water vapour in the air onto a surface colder than the frost point. It is light and porous. On the glaze path, frost and dew can be switched off with the control <code>vapor_deposition</code>.</dd>
         <dt>Frozen package <span class="see"><a href="campaign.html">campaign</a></span></dt>
         <dd>A run folder whose inputs (case files, meshes, code commit, experiment plan) are fixed by a hash manifest before it is sent to the cluster.</dd>
         <dt>Glaze ice <span class="see"><a href="basics.html">basics</a>, <a href="glaze.html">glaze</a></span></dt>

@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -21,9 +21,9 @@
       <div class="kicker">Step 11 · Running a campaign</div>
       <h1>Running a campaign</h1>
       <p class="lede">A real icing exposure lasts 20 minutes of tunnel time and takes one to two days on a
-        cluster. This page shows how the solver chops that exposure into shots, runs each shot as a chain of
-        sealed stages that can be stopped and resumed at any moment, and what a real returned campaign looks
-        like on disk and over time.</p>
+        cluster. This page shows how the solver cuts that exposure into shots and runs each shot as a chain of
+        sealed stages. You will see why a run can be stopped and resumed at any moment, and what a real
+        returned campaign looks like on disk and over time.</p>
 
       <div class="toc"><strong>On this page</strong>
         <ol>
@@ -41,72 +41,67 @@
 
       <!-- ============================================================ -->
       <h2 id="idea">The idea: shots, stages and seals <span class="level basic">Basic</span></h2>
-      <p>Ice changes the shape of the wing, and the shape changes the airflow, which changes where the next
-        ice grows. The solver cannot recompute the airflow continuously; one converged airflow solution costs
-        one to three hours on 16 processor cores. So it uses the <b>multishot</b> approach: the exposure is cut
-        into a short list of <b>shots</b>. In each shot the airflow and the droplet impact are computed once,
-        on the shape at the start of the shot, and are then held fixed while ice grows for the shot's duration
-        (for example 200 s). At the end of the shot the mesh is updated to the new iced shape and the next
-        shot starts.</p>
-      <p>Each shot is split into <b>stages</b>: airflow (CFD), droplet collection, ice growth and mesh
-        adaptation. Every stage writes its results into its own folder and, when it has finished, writes a
-        small receipt file called <code>done.json</code> that lists the SHA-256 fingerprint of every result
-        file. A folder with a receipt is <b>sealed</b>: it is complete and will never be recomputed or
-        changed. A folder without one is unfinished.</p>
-      <p>This gives the campaign a simple, strong property: you can kill it at any moment, run the very same
-        command again, and it continues from the last sealed stage. Nothing that was finished is redone,
-        nothing unfinished is silently overwritten, and a changed input is refused.</p>
+      <p>Ice changes the shape of the wing, and the new shape changes the airflow that grows the next ice.
+        The solver cannot recompute the airflow continuously: one converged CFD (computational fluid
+        dynamics) solution costs one to three hours on 16 cores. So it cuts the exposure into a short list
+        of <b>shots</b>. In each shot it computes the airflow and droplet impacts once, on the shape at the
+        start, and holds them fixed while ice grows, for example for 200 s. Then it updates the mesh to the
+        new iced shape and starts the next shot. This is the <b>multishot</b> approach.</p>
+      <p>Each shot has four <b>stages</b>: airflow, droplet collection, ice growth and mesh adaptation. Every
+        stage writes into its own folder. When it finishes, it adds a small receipt that lists a fingerprint
+        (a SHA-256 hash) of every result file. A folder with a receipt is <b>sealed</b>: complete, and never
+        recomputed or changed.</p>
+      <p>So you can kill a campaign at any moment, run the same command again, and it continues from the
+        last sealed stage. Nothing finished is redone, nothing unfinished is silently overwritten, and a
+        changed input is refused.</p>
 
       <div class="callout plain"><div class="callout-title">In plain words</div>
         <p>A campaign is a to-do list of shots. Each shot is four jobs done in order: compute the air, throw
           the droplets, grow the ice, fix the mesh. Each finished job leaves a signed receipt. Restarting
-          means "skip everything that has a valid receipt and carry on". That is what lets a two-day
-          computation survive cluster time limits and node failures.</p></div>
+          means "skip everything with a valid receipt and carry on".</p></div>
 
       <div class="callout why"><div class="callout-title">Why it is done this way</div>
-        <p>A cluster job has a hard time limit (the Nibi runs used 3-day jobs), and nodes do fail: on
-          2026-11-15 three running campaigns stopped at the same second with a node failure
-          (<code>VALIDATION_RUN_PLAN.txt</code>, item 5). A result that is half-written when the scheduler kills
-          the job must never be mistaken for a finished one. The module docstring of
-          <code>icing/campaign.py</code> states the rule: "Every stage is sealed with SHA-256 receipts;
-          rerunning the same command resumes. Incomplete stages are refused, never overwritten."</p></div>
+        <p>A cluster job has a hard time limit of a few days, and nodes do fail. A result half-written when
+          a job dies must never be mistaken for a finished one. Seals prevent that, and let a two-day
+          computation survive time limits and node failures.</p></div>
+
+      <details class="history"><summary>Evidence: the node failure and the design rule</summary>
+        <p>The RG-15 runs used chained jobs of three days (the v8.1 glaze packages) and later of two days
+          (the RG-15 3.3 density packages, commit d045b8e). On 2026-11-15 three running campaigns stopped at
+          the same second with a node failure (VALIDATION_RUN_PLAN.txt, item 5). The module docstring of
+          <code>icing/campaign.py</code> states the rule: every stage is sealed with SHA-256 receipts,
+          rerunning the same command resumes, and incomplete stages are refused, never overwritten.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="modes">Run modes and the command line <span class="level basic">Basic</span></h2>
-      <p>The program is started as <code>python -m icing &lt;command&gt;</code> (or the <code>icing</code>
-        script). The commands are defined in <code>icing/cli.py</code>, function <code>main()</code>. The
-        solver grew over several months, and each command belongs to a stage of that growth. All of them
-        need an explicit case file; none runs a default "demo".</p>
+      <p>How do you start a run? You call <code>python -m icing &lt;command&gt;</code> with an explicit case
+        file. The commands come from different stages of the solver's growth; only one is the production
+        driver.</p>
 
       <div class="table-wrap"><table>
-        <tr><th>Command</th><th>Calls</th><th>What it is for</th></tr>
-        <tr><td><code>run</code></td><td><code>controller.run_case</code></td><td>The original transactional
-          coupling loop (<code>icing/controller.py</code>): a thin layered ice model on fixed material panels,
-          re-run CFD every step. Kept for the early George-2 rime cases (<code>examples/george2_rime.json</code>).
-          Its docstring: "Run only with converged CFD".</td></tr>
-        <tr><td><code>run-nodal</code></td><td><code>nodal_case.prepare_nodal_case</code> →
-          <code>nodal_run.run_nodal_exposure</code></td><td>Cold (rime) icing with a <b>conducting solid</b>:
-          the substrate and the ice are a finite-element mesh with heat conduction. Repeated qualified steps,
-          and a final CFD on the final shape. <code>--preflight</code> checks inputs without launching any
+        <tr><th>Command</th><th>What it is for</th></tr>
+        <tr><td><code>run</code></td><td>The original coupling loop: a thin layered ice model on fixed
+          material panels, with CFD rerun every step. Kept for the early George-2 rime cases.</td></tr>
+        <tr><td><code>run-nodal</code></td><td>Cold (rime) icing with a <b>conducting solid</b>: the substrate
+          and the ice form a finite-element mesh with heat conduction. Kept for earlier packages and the
+          nodal tools. <code>--preflight</code> checks the
+          inputs without starting any solver.</td></tr>
+        <tr><td><code>init-coupled</code></td><td>Builds a clean starting geometry for the phase-aware
+          (glaze) path. Starts no solver.</td></tr>
+        <tr><td><code>run-coupled</code></td><td>Phase-aware exposure (liquid film, melting, refreezing) from
+          that starting geometry. The building block the glaze campaign later reused.</td></tr>
+        <tr><td><code>run-campaign</code></td><td><b>The production driver.</b> Multishot, resumable and ready
+          for a cluster. The campaign file chooses the ice model. Current campaigns use the glaze model for both rime and
+          glaze conditions. <code>--pilot</code> swaps in
+          a short pilot schedule.</td></tr>
+        <tr><td><code>mesh-check</code></td><td>Prints the cell quality and wall topology of a mesh. Cheap; no
           solver.</td></tr>
-        <tr><td><code>init-coupled</code></td><td><code>coupled_initial.initialize_coupled_geometry</code></td>
-          <td>Builds a clean starting "geometry bundle" for the phase-aware (glaze) path. No solvers.</td></tr>
-        <tr><td><code>run-coupled</code></td><td><code>coupled_case.prepare_coupled_case</code> →
-          <code>coupled_exposure.run_coupled_exposure</code></td><td>Phase-aware exposure (liquid film,
-          melting, refreezing) from an accepted bundle, refreshing the flow on every accepted geometry.
-          The building block that the glaze campaign later reused.</td></tr>
-        <tr><td><code>run-campaign</code></td><td><code>hpc.run_resumable(campaign.run_campaign, ...)</code></td>
-          <td><b>The production driver.</b> Multishot, resumable and cluster-ready. The campaign file's
-          <code>ice_model</code> chooses the ice stage: <code>"rime"</code> uses the conducting nodal model,
-          <code>"glaze"</code> hands the shot loop to <code>glaze_campaign.run_glaze_shots</code>.
-          <code>--pilot</code> swaps in the file's short pilot schedule.</td></tr>
-        <tr><td><code>mesh-check</code></td><td><code>Mesh.read</code>, <code>require_valid</code></td>
-          <td>Prints signed cell quality and wall topology of an SU2 mesh. Cheap; no solver.</td></tr>
       </table></div>
 
-      <p>The <code>run-campaign</code> branch is three lines. The important part is the wrapper
-        <code>run_resumable</code>, explained in the <a href="#walltime">walltime</a> section: it turns a clean
-        "out of time" stop into the special exit status 75 that tells the cluster script to resubmit.</p>
+      <p>The campaign command is three lines. The important part is the wrapper: it turns a clean "out of
+        time" stop into exit status 75, which tells the cluster script to resubmit (see
+        <a href="#walltime">walltime</a>).</p>
 <pre><code class="language-python">elif args.command=='run-campaign':
     from .campaign import run_campaign
     from .hpc import run_resumable
@@ -115,19 +110,24 @@
       <div class="code-src">icing/cli.py, main()</div>
 
       <div class="callout code"><div class="callout-title">Where it lives</div>
-        <p><code>icing/cli.py</code> → <code>main()</code>; <code>icing/campaign.py</code> →
-          <code>run_campaign()</code>, <code>load_campaign()</code>; <code>icing/glaze_campaign.py</code> →
-          <code>run_glaze_shots()</code>; <code>icing/hpc.py</code> → <code>run_resumable()</code>.
-          The RG-15 packages do not call the CLI; their <code>run.py</code> imports <code>run_campaign</code>
-          directly and adds a hash check of the frozen inputs, a comparison step and a return bundle.</p></div>
+        <p><code>icing/cli.py</code> → <code>main()</code>. The commands call:
+          <code>run</code> → <code>controller.run_case</code>;
+          <code>run-nodal</code> → <code>nodal_case.prepare_nodal_case</code>, <code>nodal_run.run_nodal_exposure</code>;
+          <code>init-coupled</code> → <code>coupled_initial.initialize_coupled_geometry</code>;
+          <code>run-coupled</code> → <code>coupled_case.prepare_coupled_case</code>, <code>coupled_exposure.run_coupled_exposure</code>;
+          <code>run-campaign</code> → <code>hpc.run_resumable(campaign.run_campaign, ...)</code>, which hands the
+          glaze shot loop to <code>glaze_campaign.run_glaze_shots()</code>;
+          <code>mesh-check</code> → <code>Mesh.read</code>, <code>require_valid</code>.
+          The RG-15 packages do not call the command line. Their <code>run.py</code> imports
+          <code>run_campaign</code> directly and adds a hash check of the frozen inputs, a comparison step
+          and a return bundle.</p></div>
 
       <!-- ============================================================ -->
       <h2 id="files">The campaign file, field by field <span class="level intermediate">Intermediate</span></h2>
-      <p>A campaign needs two JSON files. The <b>nodal case</b> describes the physics of the experiment: the
-        mesh, the substrate, the air, the cloud and the SU2 settings. The <b>campaign file</b> describes how
-        to run it: the shot schedule, the CFD acceptance policy, the ice-stage controls and the mesh
-        adaptation. Below are the real files of the RG-15 case 3.2 run on Nibi,
-        <code>runs/nibi/glz81_32/package/</code> (trimmed where marked).</p>
+      <p>What do you write to set up a campaign? Two JSON files. The <b>nodal case</b> describes the
+        experiment: mesh, substrate, air, cloud and SU2 settings. The <b>campaign file</b> describes how to
+        run it: shot schedule, CFD acceptance, ice-stage controls and mesh adaptation. Below are the real
+        files of the RG-15 case 3.2 run on Nibi, trimmed.</p>
 
       <h3>nodal_case_32.json: the experiment</h3>
 <pre><code class="language-json">{
@@ -149,15 +149,14 @@
 }</code></pre>
       <div class="code-src">runs/nibi/glz81_32/package/nodal_case_32.json (comments added, trimmed)</div>
       <ul>
-        <li><b>flow</b>: 25 m/s air at 269.15 K (-4 °C), the IPW-2 case 3.2 conditions
-          (<code>data/rg15_ipw2/conditions.json</code>). <code>alpha_deg</code> is 0 because the 4° incidence
-          is built into the mesh: the airfoil was rotated into the tunnel frame
-          (<code>tools/prepare_rg15_glaze_package.py</code>). The wall is an isothermal 273.15 K probe used to
-          extract the heat-transfer coefficient (see <a href="airflow.html">Step 3</a>).</li>
-        <li><b>droplets</b>: liquid water content 0.52 g/m³ in seven diameter bins from 7.3 to 81.3 µm.</li>
-        <li><b>su2</b>: executable names. On the cluster these are replaced through recorded environment
-          overrides (<code>icing.hpc.site_settings</code>), which is why <code>mpi_ranks: 6</code> here became
-          16 on Nibi.</li>
+        <li><b>flow</b>: air at 25 m/s and 269.15 K (−4 °C), the conditions of IPW-2 case 3.2. The angle of
+          attack is 0 because the 4° incidence is built into the mesh: the airfoil was rotated into the
+          tunnel frame. The wall is held at 273.15 K only as a probe to extract the heat-transfer coefficient
+          (see <a href="airflow.html">Step 3</a>).</li>
+        <li><b>droplets</b>: liquid water content 0.52 g/m³, in seven diameter bins from 7.3 to 81.3 µm.</li>
+        <li><b>su2</b>: the solver programs and the number of MPI (Message Passing Interface) ranks, the
+          parallel processes. On the cluster
+          these are replaced by recorded site settings, so the 6 ranks here became 16 on Nibi.</li>
       </ul>
 
       <h3>campaign_32.json: how to run it</h3>
@@ -188,33 +187,27 @@
       <div class="code-src">runs/nibi/glz81_32/package/campaign_32.json (comments added, trimmed)</div>
 
       <div class="table-wrap"><table>
-        <tr><th>Field</th><th>Meaning</th><th>Read by</th></tr>
+        <tr><th>Field</th><th>Meaning</th></tr>
         <tr><td><code>schedule</code></td><td>Shot durations in seconds. A short first shot (30 s) lets the
-          clean-shape flow act only briefly before the first ice shape is fed back.</td>
-          <td><code>load_campaign</code></td></tr>
-        <tr><td><code>cfd</code></td><td>The <code>CFDPolicy</code>: block lengths and the acceptance gates.</td>
-          <td><code>CFDPolicy(**case['cfd'])</code></td></tr>
-        <tr><td><code>ice</code></td><td>The <code>IcePolicy</code>: growth increment (4 s of exposure per
-          geometry update), thermal step, ice properties and the cumulative conservation gates.</td>
-          <td><code>IcePolicy(**case['ice'])</code></td></tr>
-        <tr><td><code>collection_seeds</code></td><td>Droplet seeds per bin (25,664 × 7 bins = 179,648
-          trajectories per shot, the number printed in the Nibi log).</td><td><code>run_collection</code></td></tr>
-        <tr><td><code>mesh_adaptation</code></td><td>Wall refinement rules and the y⁺-targeted remesher
-          (<a href="mesh.html">Step 9</a>). <code>prefer: AUTO</code> tries to deform first and remeshes if
-          that fails.</td><td><code>MeshAdaptation</code></td></tr>
+          clean-shape flow act only briefly before the first ice shape is fed back.</td></tr>
+        <tr><td><code>cfd</code></td><td>The CFD policy: block lengths and the acceptance gates.</td></tr>
+        <tr><td><code>ice</code></td><td>The ice policy: growth increment (4 s of exposure per geometry
+          update), thermal step, ice properties and the cumulative conservation gates.</td></tr>
+        <tr><td><code>collection_seeds</code></td><td>Droplet seeds per bin: 25,664 × 7 bins = 179,648
+          trajectories per shot.</td></tr>
+        <tr><td><code>mesh_adaptation</code></td><td>Wall refinement rules and the remesher
+          (<a href="mesh.html">Step 9</a>). <code>prefer: AUTO</code> tries to deform the mesh first and
+          remeshes if that fails.</td></tr>
         <tr><td><code>pilot</code></td><td>Overrides for a cheap integration check: two 1 s shots, tiny CFD
-          blocks, gates off, 64 seeds per bin, and a forced REMESH in shot 2 so that every code path runs.</td>
-          <td><code>run_campaign(pilot=True)</code></td></tr>
-        <tr><td><code>ice_model</code>, <code>glaze</code></td><td>Selects the glaze ice stage and its
-          controls (validated by <code>glaze_controls</code> against <code>GLAZE_DEFAULTS</code>).</td>
-          <td><code>glaze_campaign</code></td></tr>
-        <tr><td><code>gate_revision</code></td><td>Optional. An authorised, logged change of CFD acceptance
-          limits for a campaign that is already running (see <a href="#seals">identity checks</a>).</td>
-          <td><code>check_identity</code></td></tr>
+          blocks, gates off, 64 seeds per bin, and a forced remesh in shot 2 so that every code path runs.</td></tr>
+        <tr><td><code>ice_model</code>, <code>glaze</code></td><td>Select the glaze ice stage and set its
+          controls.</td></tr>
+        <tr><td><code>gate_revision</code></td><td>Optional. An authorised, logged change of the CFD
+          acceptance limits for a campaign already running (see <a href="#seals">identity checks</a>).</td></tr>
       </table></div>
-      <p><code>load_campaign</code> refuses any unknown top-level field, a non-positive shot duration, an
-        unknown <code>ice_model</code>, or glaze controls without <code>"ice_model": "glaze"</code>. A typo
-        therefore stops the run before any solver starts, rather than being silently ignored.</p>
+      <p>The solver checks the campaign file first. It refuses an unknown field, a shot of zero or negative
+        length, an unknown ice model, or glaze controls in a rime campaign. A typo stops the run at once
+        instead of being silently ignored.</p>
 
       <h3>The two policies</h3>
 <pre><code class="language-python">@dataclass(frozen=True)
@@ -243,30 +236,45 @@ class IcePolicy:
     energy_gate: float = .01       # J/m cumulative residual
     local_recovery: bool = False</code></pre>
       <div class="code-src">icing/campaign.py, CFDPolicy and IcePolicy (simplified)</div>
-      <p><b>CFDPolicy</b> says how long each SU2 block is and when the flow counts as finished. In the
-        <code>windowed</code> mode used on Nibi, residuals only guard against divergence (no equation's
-        block-median log residual may rise by more than 0.2 over 5 blocks). Acceptance compares averages:
-        the mean lift and drag of the last two safe second-order blocks against the two before, and the wall
-        profiles of heat-transfer coefficient (HTC), shear and pressure coefficient. The flow is accepted
-        after two consecutive qualified blocks. <b>IcePolicy</b> holds the ice-stage clock: loads are held
-        for 4 s of exposure per geometry update, the thermal solver steps at 5 ms, and the cumulative mass
-        and energy residuals must stay below 10⁻⁸ kg/m and 0.01 J/m or the run stops.</p>
+      <p>The <b>CFD policy</b> says how long each SU2 block runs and when the flow counts as finished. The Nibi
+        runs used the windowed mode. In that mode, residuals only guard against divergence: no equation's
+        typical residual may rise by more than 0.2 decades over five blocks.</p>
+      <p>Acceptance compares averages instead. Lift and drag averaged over the last two second-order blocks
+        must agree with the two blocks before. So must the wall profiles of heat-transfer coefficient (HTC),
+        shear and pressure coefficient. A block that passes is <em>qualified</em>; two qualified blocks in a
+        row accept the flow.</p>
+      <p>The <b>ice policy</b> sets the ice stage's clock. Loads stay fixed for 4 s of exposure per geometry
+        update, and the heat solver steps at 5 ms. The run stops if the cumulative mass or energy error
+        exceeds 10⁻⁸ kg/m or 0.01 J/m.</p>
       <div class="callout limits"><div class="callout-title">Assumptions and limits</div>
         <ul>
           <li>The CFD gates are the project's <em>preliminary</em> acceptance policy, not proof of a converged
-            physical solution. Every <code>assessment.json</code> carries <code>"physical_validation": false</code>.</li>
-          <li>Within a shot the airflow and droplet loads are frozen (quasi-steady assumption). The shot length
-            is a numerical choice; shot-length sensitivity is not established by these runs.</li>
+            physical solution. Every CFD assessment records that no physical validation was done.</li>
+          <li>Within a shot the airflow and droplet loads are frozen (a quasi-steady assumption). The shot
+            length is a numerical choice, and these runs do not establish how sensitive the result is to it.</li>
         </ul></div>
+
+      <details class="history"><summary>Where it lives, and sources for the case files</summary>
+        <p>Code: <code>icing/campaign.py</code> → <code>load_campaign()</code> (field checks),
+          <code>CFDPolicy</code>, <code>IcePolicy</code>, <code>MeshAdaptation</code>,
+          <code>run_collection()</code> (seeds), <code>check_identity()</code> (gate revisions);
+          glaze controls are checked by <code>glaze_campaign.glaze_controls</code> against
+          <code>GLAZE_DEFAULTS</code>. Each assessment carries <code>"physical_validation": false</code>.</p>
+        <p>Flow conditions: <code>data/rg15_ipw2/conditions.json</code>. The rotation into the tunnel frame is
+          done by <code>tools/prepare_rg15_glaze_package.py</code>. Site overrides of the executables and rank
+          count come from <code>icing.hpc.site_settings</code>. The seed count 179,648 is the number printed in
+          the Nibi log.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="loop">The shot loop <span class="level intermediate">Intermediate</span></h2>
-      <p>Figure 1 shows what <code>run_campaign</code> does, with the folder each step writes. Gold seals mark
-        the <code>done.json</code> receipts.</p>
+      <p>What happens inside one shot? In Figure 1, start at the top row: the solver checks the inputs and
+        prepares the initial mesh and ice state once. The dashed frame then repeats for every shot, its
+        stages running top to bottom. Gold circles mark the seals.</p>
 
       <figure>
         <div class="frame diagram-frame">
-        <svg class="diagram" viewBox="0 0 820 660" role="img" aria-label="Flowchart of the multishot campaign: preparation, initial stages, then a loop per shot of warm start, CFD blocks, collection, ice growth and adaptation, each sealed">
+        <svg class="diagram" viewBox="0 0 820 610" role="img" aria-label="Flowchart of the multishot campaign: preparation, initial stages, then a loop per shot of warm start, CFD blocks, collection, ice growth and adaptation, each sealed">
           <defs>
             <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
@@ -274,41 +282,41 @@ class IcePolicy:
           </defs>
           <!-- preparation -->
           <rect x="20" y="20" width="230" height="64" rx="8" class="d-box"/>
-          <text x="135" y="45" text-anchor="middle" class="d-text">campaign_32.json + nodal case</text>
-          <text x="135" y="66" text-anchor="middle" class="d-muted">load_campaign: validate fields</text>
+          <text x="135" y="45" text-anchor="middle" class="d-text">campaign + nodal case</text>
+          <text x="135" y="66" text-anchor="middle" class="d-muted">validate fields</text>
           <rect x="295" y="20" width="230" height="64" rx="8" class="d-box"/>
-          <text x="410" y="45" text-anchor="middle" class="d-text">check_identity</text>
-          <text x="410" y="66" text-anchor="middle" class="d-muted">campaign.json: inputs unchanged?</text>
+          <text x="410" y="45" text-anchor="middle" class="d-text">identity check</text>
+          <text x="410" y="66" text-anchor="middle" class="d-muted">inputs unchanged?</text>
           <rect x="570" y="20" width="230" height="64" rx="8" class="d-ok"/>
           <text x="685" y="45" text-anchor="middle" class="d-text">initial/  →  initial_glaze/</text>
-          <text x="685" y="66" text-anchor="middle" class="d-muted">clean mesh, solid, glaze history</text>
+          <text x="685" y="66" text-anchor="middle" class="d-muted">clean mesh and ice state</text>
           <use href="#seal" x="790" y="22"/>
           <path d="M250,52 H290" class="d-arrow" marker-end="url(#ah)"/>
           <path d="M525,52 H565" class="d-arrow" marker-end="url(#ah)"/>
           <path d="M685,84 V118" class="d-arrow" marker-end="url(#ah)"/>
           <!-- loop frame -->
           <rect x="20" y="122" width="780" height="440" rx="12" fill="none" stroke="var(--accent)" stroke-dasharray="6 5" stroke-width="1.5"/>
-          <text x="40" y="146" class="d-text" font-weight="700">for each shot k = 1 … 7   (folder shot_0k/)</text>
+          <text x="40" y="146" class="d-text" font-weight="700">for each shot k = 1 … 7   (shot_0k/)</text>
           <!-- stages -->
           <rect x="60" y="164" width="330" height="62" rx="8" class="d-accent"/>
           <text x="225" y="188" text-anchor="middle" class="d-text">1  warm/  (k &gt; 1)</text>
-          <text x="225" y="210" text-anchor="middle" class="d-muted">map last restart onto new mesh → seed.dat</text>
+          <text x="225" y="210" text-anchor="middle" class="d-muted">map last flow onto new mesh</text>
           <use href="#seal" x="380" y="166"/>
           <rect x="60" y="246" width="330" height="80" rx="8" class="d-accent"/>
-          <text x="225" y="270" text-anchor="middle" class="d-text">2  flow/  SU2 in sealed blocks</text>
+          <text x="225" y="270" text-anchor="middle" class="d-text">2  flow/  SU2 in blocks</text>
           <text x="225" y="291" text-anchor="middle" class="d-muted">block_0002000, block_0012000, …</text>
-          <text x="225" y="311" text-anchor="middle" class="d-muted">each sealed; gates decide acceptance</text>
+          <text x="225" y="311" text-anchor="middle" class="d-muted">each block sealed</text>
           <use href="#seal" x="380" y="248"/>
           <rect x="60" y="346" width="330" height="62" rx="8" class="d-accent"/>
-          <text x="225" y="370" text-anchor="middle" class="d-text">3  collect/  droplet trajectories</text>
-          <text x="225" y="392" text-anchor="middle" class="d-muted">forcing.npz: mass and impact energy per panel</text>
+          <text x="225" y="370" text-anchor="middle" class="d-text">3  collect/  droplets</text>
+          <text x="225" y="392" text-anchor="middle" class="d-muted">mass and energy per panel</text>
           <use href="#seal" x="380" y="348"/>
           <rect x="60" y="428" width="330" height="62" rx="8" class="d-warm"/>
-          <text x="225" y="452" text-anchor="middle" class="d-text">4  ice/  grow in 4 s increments</text>
-          <text x="225" y="474" text-anchor="middle" class="d-muted">loads held; slot_0 / slot_1 checkpoints</text>
+          <text x="225" y="452" text-anchor="middle" class="d-text">4  ice/  grow in 4 s steps</text>
+          <text x="225" y="474" text-anchor="middle" class="d-muted">two checkpoint slots</text>
           <use href="#seal" x="380" y="430"/>
           <rect x="60" y="510" width="330" height="40" rx="8" class="d-accent"/>
-          <text x="225" y="535" text-anchor="middle" class="d-text">5  adapt/  refine wall, deform or remesh</text>
+          <text x="225" y="535" text-anchor="middle" class="d-text">5  adapt/  deform or remesh</text>
           <use href="#seal" x="380" y="512"/>
           <path d="M225,226 V242" class="d-arrow" marker-end="url(#ah)"/>
           <path d="M225,326 V342" class="d-arrow" marker-end="url(#ah)"/>
@@ -317,29 +325,24 @@ class IcePolicy:
           <!-- shot seal and loop back -->
           <rect x="470" y="490" width="300" height="60" rx="8" class="d-ok"/>
           <text x="620" y="514" text-anchor="middle" class="d-text">shot_0k/done.json</text>
-          <text x="620" y="536" text-anchor="middle" class="d-muted">hashes of the four stage receipts</text>
+          <text x="620" y="536" text-anchor="middle" class="d-muted">seals the four stage seals</text>
           <use href="#seal" x="760" y="492"/>
           <path d="M390,530 H466" class="d-arrow" marker-end="url(#ah)"/>
           <path d="M620,490 V200 H396" class="d-arrow" marker-end="url(#ah)"/>
-          <text x="630" y="300" class="d-muted">next shot starts on</text>
-          <text x="630" y="318" class="d-muted">adapt/mesh.su2 and</text>
-          <text x="630" y="336" class="d-muted">adapt/ (ice state);</text>
-          <text x="630" y="354" class="d-muted">first-order startup</text>
-          <text x="630" y="372" class="d-muted">only after a REMESH</text>
+          <text x="630" y="340" class="d-muted">next shot, new mesh</text>
           <!-- end -->
           <path d="M620,562 V590" class="d-arrow" marker-end="url(#ah)"/>
-          <rect x="470" y="594" width="300" height="50" rx="8" class="d-box"/>
-          <text x="620" y="624" text-anchor="middle" class="d-text">summary.json, final_surface.csv</text>
-          <text x="40" y="600" class="d-muted">A stopped run restarts at the first stage without a valid seal.</text>
-          <text x="40" y="620" class="d-muted">An unsealed stage folder is refused, never overwritten.</text>
+          <text x="620" y="606" text-anchor="middle" class="d-text">summary.json, final_surface.csv</text>
         </svg></div>
-        <figcaption><b>Figure 1.</b> The shot loop of <code>campaign.run_campaign</code> (rime) and
-          <code>glaze_campaign.run_glaze_shots</code> (glaze), which are line-for-line parallel. Stage 4 is the
-          only one that differs between rime and glaze. Gold circles are seals (<code>done.json</code>).
-          The arrow on the right is the feedback that makes this "multishot": the next shot's CFD runs on the
-          mesh produced by this shot's adaptation.</figcaption>
+        <figcaption><b>Figure 1.</b> The shot loop, with the folder each stage writes and its seal.</figcaption>
       </figure>
 
+      <p>The arrow on the right is the feedback: the next shot's airflow runs on the mesh this shot's
+        adaptation produced. The ice model swaps only two stages: the ice growth and the shot-end
+        adaptation. Current campaigns use the glaze stages for rime conditions too. In the cold limit every
+        drop freezes, and the glaze path adds what the older cold path lacks: closure of narrow valleys,
+        vapour exchange in both directions, and remeshing of the solid. Each campaign file states whether
+        frost and dew are on. When every shot is sealed, the solver writes a summary and the final outline.</p>
       <p>Here is the glaze loop with only the orchestration kept. Read it as the figure, top to bottom.</p>
 <pre><code class="language-python">def run_glaze_shots(c, out, site, timings, prefer_by_shot, mesh_path, seed, first_order):
     initial = out / 'initial_glaze'
@@ -368,57 +371,73 @@ class IcePolicy:
         first_order = c.cfd.first_order_after_remesh if decision == 'REMESH' else 0
         start = end</code></pre>
       <div class="code-src">icing/glaze_campaign.py, run_glaze_shots() (simplified)</div>
-      <p>Each <code>run_*</code> function starts with <code>if _done(dest): return</code>. So on a restart the
-        loop simply walks past every sealed stage in milliseconds and resumes at the first unsealed one.
-        Notice the last line but one: after a <b>REMESH</b> the new mesh has no matching flow history, so the
-        next shot's CFD starts with 2,000 first-order iterations; after a <b>DEFORM</b> the old solution maps
-        node-for-node and second order starts immediately.</p>
+      <p>Each stage function returns at once if its folder is already sealed. On a restart the loop walks
+        past every sealed stage in milliseconds and resumes at the first unsealed one. Note the last line but
+        one. After a <b>remesh</b> the new mesh has no matching flow history, so the next CFD starts with
+        2,000 first-order iterations. After a <b>deformation</b> the old solution maps node for node.</p>
 
       <h3>What each stage does</h3>
       <ol class="steps">
-        <li><b>Initial mesh.</b> <code>initial/</code> holds the shot-1 fluid mesh and the clean substrate
-          state. With <code>initial_mesh: "source"</code> the given mesh is copied; with
-          <code>"generate"</code> (the rime campaigns) a two-iteration SU2 "shear probe" supplies the wall
-          shear for a y⁺ target and the campaign's own remesher builds the mesh
-          (<code>generate_initial_mesh</code>). For glaze, <code>run_glaze_initial</code> converts the clean
-          state into a phase-aware thermal history in <code>initial_glaze/</code>.</li>
-        <li><b>Warm start</b> (<code>run_warm_start</code> → <code>su2_warm_start.map_restart_to_mesh</code>).
-          The previous shot's converged SU2 restart is interpolated onto the new mesh. Near the wall each
-          node samples the old field at the same distance from the old wall, because the wall itself has
-          moved outward by up to millimetres. "A warm start only changes the initial guess; the same
-          acceptance gates decide the solution." The shot-6 report of case 3.2 lists 150,023 nodes, 14,062
-          mapped wall-relative and a largest wall gap of 2.1 mm.</li>
-        <li><b>CFD</b> (<code>run_cfd</code>). SU2 runs in blocks: first 2,000 iterations, then 10,000 at a
-          time. Each block is a separate folder <code>block_NNNNNNN</code> named by its final iteration count,
-          restarted from the previous block's <code>restart_flow.dat</code> and sealed with an
-          <em>anchor</em> (the hash of its seed, start, end and order) so the restart chain cannot be mixed
-          up. After each block, safety screens (volume temperature, positive HTC) and the gates run. When
-          the gates accept, the last block's files are copied up into <code>flow/</code> and sealed.</li>
-        <li><b>Collection</b> (<code>run_collection</code>). Lagrangian droplets on the accepted flow field,
-          in batches that checkpoint themselves (<code>collect/batches/</code>). The inlet-capture guard must
-          show no impacts at the edge of the seeding band, or the stage fails. Output:
-          <code>forcing.npz</code> with mass and kinetic-energy rates per wall panel.</li>
-        <li><b>Ice</b> (<code>run_ice</code> for rime, <code>run_glaze_ice</code> for glaze). The shot is
-          integrated in increments of <code>ice.increment</code> = 4 s with the loads held. After each
-          increment the state is written to one of two alternating slots and a pointer file
-          <code>progress.json</code> names the latest one (explained below). A reducible failure halves the
-          increment; four successes in a row double it back (<code>REGROW_AFTER = 4</code>).</li>
-        <li><b>Adaptation</b> (<code>run_adaptation</code> / <code>run_glaze_adaptation</code>). Stretched
-          iced wall panels are split, and the fluid mesh is either deformed with SU2_DEF or rebuilt with
-          explicit wall layers and Gmsh (<a href="mesh.html">Step 9</a>). Every remesh starts from the
-          original outer boundary, "so mesh size cannot compound shot to shot". The decision is written into
-          the seal: <code>"decision": "REMESH"</code>.</li>
+        <li><b>Initial mesh.</b> The solver copies the given fluid mesh or builds one with its own remesher,
+          using a two-iteration SU2 run to estimate the wall shear that sets the near-wall cell size. For
+          glaze, it then turns the clean state into a phase-aware thermal history.</li>
+        <li><b>Warm start.</b> The previous shot's flow is interpolated onto the new mesh. The wall has moved
+          outward by up to millimetres, so each node near it samples the old field at the same distance from
+          the old wall. This changes only the initial guess; the same gates still decide acceptance.</li>
+        <li><b>CFD.</b> SU2 runs in blocks of 2,000, then 10,000 iterations, each in its own sealed folder and
+          restarted from the one before. Each seal records an <em>anchor</em> (a hash of the block's seed,
+          start, end and order), so the restart chain cannot be mixed up. Safety screens and the gates run
+          after each block.</li>
+        <li><b>Collection.</b> Droplets are tracked through the accepted flow in self-checkpointing batches.
+          The stage fails if a droplet released at the edge of the seeding band hits the wall. The output is
+          the mass and kinetic-energy rate of impinging water per wall panel. Once sealed, the batch files
+          are packed into one archive, which keeps the file count on the cluster low.</li>
+        <li><b>Ice.</b> The shot advances in 4 s increments with the loads held, saving each state to one of
+          two checkpoint slots (<a href="#seals">below</a>). A failure that a smaller step can cure halves the
+          increment; four successes in a row double it back.</li>
+        <li><b>Adaptation.</b> Stretched wall panels are split, and the fluid mesh is deformed or rebuilt with
+          wall layers (<a href="mesh.html">Step 9</a>). Every remesh starts from the original outer boundary,
+          so mesh size cannot compound from shot to shot.</li>
       </ol>
+
+      <details class="history"><summary>Where it lives, and a real warm start</summary>
+        <p>Code: <code>icing/campaign.py</code> → <code>run_campaign()</code>, <code>generate_initial_mesh()</code>,
+          <code>run_warm_start()</code> (via <code>su2_warm_start.map_restart_to_mesh</code>),
+          <code>run_cfd()</code>, <code>run_collection()</code>, <code>run_ice()</code>,
+          <code>run_adaptation()</code>. <code>icing/glaze_campaign.py</code> → <code>run_glaze_shots()</code>,
+          <code>run_glaze_initial()</code>, <code>run_glaze_ice()</code>, <code>run_glaze_adaptation()</code>,
+          <code>REGROW_AFTER = 4</code>. Every stage function starts with <code>if _done(dest): return</code>.
+          Collection batches: <code>collect/batches/</code>; output <code>collect/forcing.npz</code>. The ice
+          pointer file is <code>ice/progress.json</code>; the adaptation seal holds
+          <code>"decision": "REMESH"</code> or <code>"DEFORM"</code>.</p>
+        <p>The shot-6 warm-start report of case 3.2 (<code>shot_06/warm/report.json</code>) lists 150,023
+          nodes, 14,062 of them mapped relative to the wall, and a largest wall gap of 2.1 mm. The remesh rule
+          comes from the adaptation docstring ("so mesh size cannot compound shot to shot").</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="tree">Anatomy of a results folder <span class="level intermediate">Intermediate</span></h2>
-      <p>Figure 2 is the folder that the case 3.2 run left on Nibi, as returned in
-        <code>runs/nibi/glz81_32/failure_27435273_return.tar.gz</code> (1.1 GB; most of it is droplet batch
-        files and CFD volume fields). The run folder around it is shown too.</p>
+      <p>What does a run leave on disk? Figure 2 lists the case 3.2 run as it came back from Nibi: the run
+        folder on the cluster, and inside it the campaign. The call-outs on the right mark:</p>
+      <ol>
+        <li><b>Cluster bookkeeping.</b> The solver programs are fingerprinted at the first job and must not
+          change. A log counts the chained jobs, and a <code>FAILED</code> file marks a model failure, which
+          is never resubmitted.</li>
+        <li><b>The frozen package.</b> A manifest holds the hash of every input, and the runner refuses
+          changed inputs.</li>
+        <li><b>Campaign-level records:</b> the identity record, the longest time of each stage kind, and the
+          site settings.</li>
+        <li><b>One sealed SU2 block</b>, holding everything needed to restart it, check it or plot it again.</li>
+        <li><b>The ice stage's two alternating checkpoints</b> and the records of solid-mesh remeshes.</li>
+        <li><b>An unsealed block left by the node failure.</b> It was renamed, never deleted, when the run
+          resumed.</li>
+        <li><b>Where the run stopped:</b> the shot 6 ice stage at 926 s. The solver saved the failing
+          interval's inputs, so it can be replayed on its own.</li>
+      </ol>
 
       <figure>
         <div class="frame diagram-frame">
-        <svg class="diagram" viewBox="0 0 820 900" role="img" aria-label="Folder tree of the glz81_32 run and its results_32 campaign folder with numbered call-outs">
+        <svg class="diagram" viewBox="0 0 820 600" role="img" aria-label="Folder tree of the glz81_32 run and its results_32 campaign folder with numbered call-outs">
           <g font-family="JetBrains Mono, monospace" font-size="13.5" class="d-text" xml:space="preserve" style="font-family: var(--mono); white-space: pre">
             <text x="20" y="28" class="d-text" style="font-family: var(--mono); font-weight:700">glz81_32/&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;(run&#160;folder&#160;on&#160;$SCRATCH)</text>
             <text x="20" y="50" class="d-text" style="font-family: var(--mono)">├─&#160;job.env&#160;&#160;provenance.json&#160;&#160;executables.json</text>
@@ -457,74 +476,72 @@ class IcePolicy:
             <circle cx="790" cy="534" r="11" fill="#e9a23b"/><text x="790" y="538" text-anchor="middle" fill="#fff">6</text>
             <circle cx="790" cy="578" r="11" fill="#e9a23b"/><text x="790" y="582" text-anchor="middle" fill="#fff">7</text>
           </g>
-          <g class="d-muted" font-size="12.5">
-            <text x="20" y="626">1  Cluster bookkeeping: executables are fingerprinted at the first job and must not change;</text>
-            <text x="20" y="646">   jobs.log counts chained jobs; FAILED marks a model failure (no resubmission).</text>
-            <text x="20" y="670">2  The frozen package: manifest.json holds the SHA-256 of every input; run.py refuses changed inputs.</text>
-            <text x="20" y="694">3  Campaign-level records: identity (campaign.json), longest stage times (timings.json), site settings.</text>
-            <text x="20" y="718">4  One sealed SU2 block: everything needed to restart, re-check or re-plot it.</text>
-            <text x="20" y="742">5  The ice stage's two alternating checkpoints and solid-mesh remesh records.</text>
-            <text x="20" y="766">6  An unsealed block left by the node failure, renamed (never deleted) when the run was resumed.</text>
-            <text x="20" y="790">7  Where the run stopped: shot 6 ice at 926 s. The failing interval's inputs were saved so it can be</text>
-            <text x="20" y="810">   replayed alone (tools/replay_glaze_interval.py --capture).</text>
-            <text x="20" y="840">summary.json and final_surface.csv appear in results_32/ only when every shot is sealed.</text>
-          </g>
         </svg></div>
-        <figcaption><b>Figure 2.</b> The returned case 3.2 run (<code>runs/nibi/glz81_32</code>), listed
-          from the archive. File names are real; the ellipses stand for repeated blocks and remesh folders.
-          The numbered call-outs are explained under the tree.</figcaption>
+        <figcaption><b>Figure 2.</b> The returned case 3.2 run folder, with real file names.</figcaption>
       </figure>
 
+      <p>Ellipses stand for repeated blocks and remesh folders. The final summary and outline are missing,
+        because the solver writes them only when every shot is sealed. The table lists the files you will
+        open most often.</p>
+
       <div class="table-wrap"><table>
-        <tr><th>File</th><th>What it holds</th><th>Written by</th></tr>
-        <tr><td><code>done.json</code></td><td>The seal: <code>{"files": {name: sha256}, ...extra}</code>.
-          Extra fields record e.g. <code>iterations</code>, <code>solver_seconds</code>,
-          <code>accepted_by</code> (flow) or <code>decision</code> (adapt).</td><td><code>_seal</code></td></tr>
-        <tr><td><code>assessment.json</code></td><td>Per CFD block: temperature screen, convergence, HTC
-          stability, max y⁺, <code>physical_validation: false</code>.</td><td><code>run_cfd</code></td></tr>
+        <tr><th>File</th><th>What it holds</th></tr>
+        <tr><td><code>done.json</code></td><td>The seal: the hash of each listed file, plus a few stage facts
+          such as the iteration count and solver time (flow) or the deform/remesh decision (adapt).</td></tr>
+        <tr><td><code>assessment.json</code></td><td>Per CFD block: the temperature screen, convergence, HTC
+          stability, the largest y⁺ (first-cell height in viscous wall units), and the flag that no physical validation was done.</td></tr>
         <tr><td><code>gate.json</code></td><td>The acceptance verdict, recomputed from the sealed files under
-          the active policy. Deliberately not part of the seal, so an authorised gate revision can re-judge
-          old blocks.</td><td><code>evaluate_block</code></td></tr>
+          the active policy. It is deliberately left out of the seal, so an authorised gate revision can
+          judge old blocks again.</td></tr>
         <tr><td><code>launch.json</code>, <code>execution.json</code>, <code>solver.log</code></td>
-          <td>The exact command, timing and return code of each SU2 launch.</td><td><code>su2.run_executable</code></td></tr>
-        <tr><td><code>audit.json</code></td><td>Collection: inlet-capture audit, captured mass rate, seeds per
-          bin, workers, elapsed time, <code>collection_qualified: false</code>.</td><td><code>run_collection</code></td></tr>
-        <tr><td><code>ice/summary.json</code></td><td>Glaze: solid ice, column ice and liquid (kg/m), the
-          water ledger (incoming, vapour, runoff, stripped), halvings, solver paths, front merging and seal
-          counts, wall-clock cost.</td><td><code>run_glaze_ice</code></td></tr>
-        <tr><td><code>adapt/quality.json</code></td><td>Cell quality of the new mesh, the deform/remesh
-          attempts and reasons, wall vertices, fluid points and cells, wall-refinement report.</td>
-          <td><code>run_glaze_adaptation</code></td></tr>
+          <td>The exact command, timing and return code of each SU2 launch.</td></tr>
+        <tr><td><code>audit.json</code></td><td>Collection: the inlet-capture check, the captured mass rate,
+          seeds per bin, workers and elapsed time.</td></tr>
+        <tr><td><code>ice/summary.json</code></td><td>Glaze: solid ice, column ice and liquid (kg/m), the water
+          ledger (incoming, vapour, runoff, stripped), step halvings, and wall-clock cost.</td></tr>
+        <tr><td><code>adapt/quality.json</code></td><td>Cell quality of the new mesh, the deform and remesh
+          attempts with their reasons, and the wall and mesh sizes.</td></tr>
         <tr><td><code>surface.csv</code></td><td>The iced wall as <code>x_m,y_m</code>: the outline plotted on
-          the <a href="validation.html">next page</a>.</td><td>ice stages</td></tr>
+          the <a href="validation.html">next page</a>.</td></tr>
       </table></div>
+      
+      <details class="history"><summary>Evidence: source of the tree</summary>
+        <p>Listed from <code>runs/nibi/glz81_32/failure_27435273_return.tar.gz</code> (1.1 GB; most of it is
+          droplet batch files and CFD volume fields). Writers: <code>_seal</code> (done.json),
+          <code>run_cfd</code> (assessment.json), <code>evaluate_block</code> (gate.json),
+          <code>su2.run_executable</code> (launch and execution records), <code>run_collection</code>
+          (audit.json, which also records <code>collection_qualified: false</code>),
+          <code>run_glaze_ice</code> (summary.json), <code>run_glaze_adaptation</code> (quality.json). The
+          stopped interval can be replayed with <code>tools/replay_glaze_interval.py --capture</code>. This run
+          predates batch packing: current runs pack <code>collect/batches/</code> into
+          <code>collect/batches.tar</code> once the collection is sealed (<code>campaign.pack_batches</code>;
+          commit b266562 and NIBI_RETURN_2026-11-22_RG15_DENSITY.md, after a run hit the scratch file quota).</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="timeline">A real campaign, shot by shot <span class="level intermediate">Intermediate</span></h2>
-      <p>The v8.1 glaze package (<code>rg15_glaze_ipw2_v81_20261114</code>, code 82a5d30) ran cases 3.1 and 3.2
-        on Nibi from 14 to 16 November 2026, alongside the rime campaign <code>ms_rg15c</code> (case 3.3).
-        All three were resumed after the node failure of 15 November and all three ended in a failure that
-        was later diagnosed (<code>docs/NIBI_RETURN_2026-11-16.md</code>,
-        <code>docs/PHYSICS_REVIEW.md</code> 2026-11-17). The numbers below come straight from the sealed
-        receipts and summaries.</p>
+      <p>What does a full campaign look like over time? Three RG-15 campaigns ran on Nibi side by side: glaze
+        cases 3.1 and 3.2 and a rime run of case 3.3. All three were resumed after a node failure, and all
+        three ended in a failure that was later diagnosed and fixed. The numbers come from the sealed
+        receipts.</p>
 
       <figure>
         <div class="frame"><img src="figures/campaign_timeline.png" alt="Ice mass in grams per metre of span at each shot end for cases 3.1, 3.2 and 3.3, with deform and remesh markers and the points where each run stopped"></div>
-        <figcaption><b>Figure 3.</b> Total ice (solid ice plus ice still held in the phase columns) at each shot
-          end. Open circles: the fluid mesh was deformed at that shot end; filled squares: remeshed. Every shot
-          after the first was remeshed. In ten of the eleven cases the reason recorded in
-          <code>adapt/quality.json</code> is "wall vertices changed" (wall refinement or front merging altered
-          the wall, which a deformation cannot follow); at the end of 3.1 shot 3 both deformation methods were
-          tried and refused because the predicted y⁺ (2.05 and 2.09) exceeded twice the target.
-          <b>(1)</b> Case 3.1 grew ice to 1200 s (183.0 g/m), then the final adaptation failed with a
-          self-intersecting wall layer across a closed crevice. <b>(2)</b> Case 3.2 stopped inside shot 6 at
-          926 s on an energy-audit failure caused by a degenerate fill triangle; its last recorded mass is the
-          830 s value, 130.8 g/m. <b>(3)</b> The rime run reached 1030 s (163.2 g/m) and stopped in the
-          wall refinement before shot 7. The three curves almost coincide: at these conditions nearly all
-          impinging water ends up as ice, so mass is a weak discriminator between the regimes; the shapes
-          differ (<a href="validation.html#rg15">Step 12</a>). Data: <code>shot_NN/ice/summary.json</code>,
-          <code>shot_NN/adapt/done.json</code>; script <code>_build/fig_campaign.py</code>.</figcaption>
+        <figcaption><b>Figure 3.</b> Total ice at each shot end for the three RG-15 campaigns.</figcaption>
       </figure>
+
+      <p>Figure 3 counts solid ice plus ice still held in the glaze columns. Look first at how closely the
+        curves agree: nearly all the water that hits the wing freezes, so mass barely separates the regimes;
+        the shapes differ (<a href="validation.html#rg15">Step 12</a>). Only the first shot end deformed the
+        mesh (open circle); every later one remeshed it (square). The call-outs mark where each run
+        stopped:</p>
+      <ol>
+        <li>Case 3.1 grew ice to 1200 s (183.0 g/m). Then the final mesh adaptation failed: the new wall layer
+          crossed itself inside a closed crevice.</li>
+        <li>Case 3.2 stopped inside shot 6, at 926 s. An energy check failed on a degenerate fill triangle.
+          Its last recorded mass is the 830 s value, 130.8 g/m.</li>
+        <li>The rime run reached 1030 s (163.2 g/m) and stopped in the wall refinement before shot 7.</li>
+      </ol>
 
       <div class="table-wrap"><table>
         <tr><th>3.2 shot</th><th>Time [s]</th><th>CFD iterations</th><th>CFD [h]</th><th>Collection [h]</th>
@@ -536,54 +553,74 @@ class IcePolicy:
         <tr><td>5</td><td>630-830</td><td>62,000</td><td>2.41</td><td>0.31</td><td>0.52</td><td>130.83</td><td>REMESH</td><td>1,067</td><td>150,023</td></tr>
         <tr><td>6</td><td>830-(926)</td><td>62,000</td><td>1.60</td><td>0.27</td><td>failed</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
       </table></div>
-      <p>CFD hours are SU2 solver time summed over the blocks (<code>solver_seconds</code> in
-        <code>flow/done.json</code>); collection and ice hours are the stages' own elapsed times
-        (<code>collect/audit.json</code>, <code>ice/summary.json</code> → <code>cost.ice_wall_seconds</code>).
-        Adaptation took 21-26 s per shot. The wall carried 890 vertices at the start; wall refinement added
-        vertices at every shot end, and front merging removed some inside shots (8, 18 and 40 vertices in shots
-        3, 4 and 5).</p>
+      <p>The table gives case 3.2 shot by shot. CFD hours are SU2 solver time summed over the blocks; the
+        others are each stage's elapsed time. Adaptation took 21-26 s per shot. Wall refinement added
+        vertices at every shot end, while merging ice fronts removed a few inside shots 3 to 5.</p>
 
       <figure>
-        <div class="frame"><img src="figures/campaign_cost.png" alt="Stacked bars of hours per shot for CFD, collection, ice growth and adaptation for cases 3.2 and 3.1, and line plots of fluid points and wall vertices after each adaptation"></div>
-        <figcaption><b>Figure 4.</b> Where the time goes. (a, b) Wall-clock hours per shot, stacked by stage,
-          with the accepted CFD iteration count on top. (c, d) Fluid-mesh points and wall vertices after each
-          shot-end adaptation (open marker: deformed; square: remeshed). <b>(1)</b> Collection in case 3.2's
-          first shot took 47 min against 18 min in 3.1 with the same seed count; the logs do not say why, so
-          we only note it. <b>(2)</b> The first remesh nearly doubles the fluid mesh (73,506 to 137,609 points)
-          because the remesher targets y⁺ ≈ 1 with explicit wall layers and refines the trailing edge and
-          wake. <b>(3)</b> Shot 6 of 3.2 has no ice bar: the ice stage failed. CFD dominates every shot; ice
-          growth grows with the shape's complexity (0.04 h in shot 1, 0.5-0.7 h later in 3.1 and 3.2).</figcaption>
+        <div class="frame"><img src="figures/campaign_cost.png" alt="Stacked bars of hours per shot for CFD, collection, ice growth and adaptation for cases 3.2 and 3.1, and a line plot of fluid-mesh points after each adaptation"></div>
+        <figcaption><b>Figure 4.</b> Hours per shot by stage, and fluid-mesh size after each adaptation.</figcaption>
       </figure>
 
+      <p>Figure 4 shows where the time goes. Notice first that CFD (blue) dominates every shot. Ice growth
+        takes longer as the shape grows complex: 0.04 h in shot 1, up to about 0.7 h later. Each bar is
+        topped by its accepted CFD iteration count. The call-outs:</p>
+      <ol>
+        <li>Droplet collection in the first shot of case 3.2 took 47 minutes, against 18 minutes in case 3.1
+          with the same number of seeds. The logs do not say why, so this is only noted.</li>
+        <li>The first remesh nearly doubles the fluid mesh, from 73,506 to 137,609 points. The remesher aims
+          for y⁺ ≈ 1 with explicit wall layers, and refines the
+          trailing edge and wake.</li>
+        <li>Shot 6 of case 3.2 has no ice bar, because its ice stage failed.</li>
+      </ol>
+
       <figure>
-        <div class="frame"><img src="figures/campaign_cfd_blocks.png" alt="Log residuals of the six SU2 equations over 62,000 iterations for case 3.2 shots 1 and 4, with block boundaries and qualified blocks marked"></div>
-        <figcaption><b>Figure 5.</b> CFD in sealed blocks, case 3.2. Dotted lines are block ends (2,000, then
-          every 10,000 iterations); shaded is the first-order startup; "Q" marks blocks qualified by the
-          windowed gates (<code>gate.json</code>). <b>(1)</b> Shot 1 converges smoothly to residuals near
-          10⁻¹⁶; the gates qualify blocks 6 and 7 and the shot is accepted at 62,000 iterations.
-          <b>(2)</b> In shot 4 every residual stops falling after about 5,000 iterations and stays exactly
-          level (worst residual -3.602 in every block, from the log). The windowed gates treat residuals only
-          as a divergence alarm, and lift, drag and the wall profiles stopped changing, so shot 4 was accepted
-          at the same count. A flat plateau like this means the iteration has stalled, not that it has
-          converged in the usual sense; the project's documents do not diagnose it, so it is recorded
-          here as an open observation. The shot-4 history after the resume is the re-run block; the
-          interrupted one was set aside (Figure 2, call-out 6).</figcaption>
+        <div class="frame"><img src="figures/campaign_cfd_blocks.png" alt="Log residuals of the five SU2 equations over 62,000 iterations for case 3.2 shots 1 and 4, with block boundaries and qualified blocks marked"></div>
+        <figcaption><b>Figure 5.</b> CFD residuals in sealed blocks, case 3.2, shots 1 and 4.</figcaption>
       </figure>
+
+      <p>In Figure 5, dotted lines are block ends, the shaded strip is the first-order startup, and "Q"
+        marks a block the gates qualified.</p>
+      <ol>
+        <li>Shot 1 converges smoothly to residuals near 10⁻¹⁶. The gates qualify blocks 6 and 7, and the shot
+          is accepted at 62,000 iterations.</li>
+        <li>In shot 4, every residual stops falling after about 5,000 iterations and then stays exactly
+          level. The worst residual reads −3.602 in every block. The windowed gates use residuals only as a
+          divergence alarm. Lift, drag and the wall profiles had stopped changing, so shot 4 was accepted at
+          the same count.</li>
+      </ol>
+      <p>A flat plateau like this means the iteration has stalled, not that it has converged in the usual
+        sense. The project's documents do not diagnose it, so it stays an open observation. The shot-4
+        history shown is the block rerun after the resume (Figure 2, call-out 6).</p>
 
       <div class="callout limits"><div class="callout-title">Assumptions and limits</div>
         <ul>
-          <li>These are integration results. No run in this campaign completed; each stopped on a defect that
-            was then fixed on main (R40, R41 in <code>docs/GLAZE_ROBUSTNESS.md</code>, and the solid cavity
-            fix for rime in <code>docs/PHYSICS_REVIEW.md</code> 2026-11-17). The fixes were checked by local
-            replays without CFD.</li>
-          <li>Timings depend on the node, the rank count (16) and the SU2 build (8.4.0); they are not
+          <li>These are integration results. No run of this package completed. Each stopped on a defect that
+            was then fixed in the code, and the fixes were checked by local replays without CFD. Later
+            campaigns on the fixed code have run to the end.</li>
+          <li>Timings depend on the node, the number of ranks (16) and the SU2 build (8.4.0). They are not
             benchmarks.</li>
         </ul></div>
 
+      <details class="history"><summary>Evidence: the runs, the fixes and the figure data</summary>
+        <p>Runs: v8.1 glaze package <code>rg15_glaze_ipw2_v81_20261114</code> (code 82a5d30; glz81_31,
+          glz81_32) and rime campaign ms_rg15c, Nibi, 14-16 November 2026 (NIBI_RETURN_2026-11-16.md). Stops:
+          R40 and R41 (GLAZE_ROBUSTNESS.md); rime: solid cavity fix (PHYSICS_REVIEW.md, 2026-11-17). First
+          complete RG-15 3.3 campaign on the glaze path: commit 7c5b720. Rime cases on the glaze path:
+          RIME_GLAZE_MERGE_INVESTIGATION.md and MODELS.md (control <code>vapor_deposition</code>).</p>
+        <p>Remesh reasons (<code>adapt/quality.json</code>): in ten of eleven remeshes the wall vertices had
+          changed, which a deformation cannot follow; at the end of 3.1 shot 3 both deformation methods
+          predicted y⁺ of 2.05 and 2.09, above twice the target. Front merging removed 8, 18 and 40 wall
+          vertices in 3.2 shots 3-5.</p>
+        <p>Data: per-shot <code>done.json</code>, <code>audit.json</code>, <code>summary.json</code>,
+          <code>quality.json</code>, block <code>history.csv</code> and <code>gate.json</code>; −3.602 from the
+          run log. Script: <code>_build/fig_campaign.py</code>.</p>
+      </details>
+
       <!-- ============================================================ -->
       <h2 id="seals">Seals, resume and identity checks <span class="level advanced">Advanced</span></h2>
-      <p>Three tiny functions carry the whole restart logic. They live at the top of
-        <code>icing/campaign.py</code> and the glaze module imports them.</p>
+      <p>How can a two-day run be safe to stop? Three small functions seal a folder, test a seal, and refuse
+        to reuse an unfinished folder.</p>
 <pre><code class="language-python">def _seal(folder, files, **extra):
     atomic_json(folder / 'done.json', _plain(dict(files={k: digest(folder / k) for k in files}, **extra)))
 
@@ -603,13 +640,10 @@ def _fresh(folder):
         raise RuntimeError(f'Incomplete stage {folder}; preserved for review, not overwritten')
     folder.mkdir(parents=True)</code></pre>
       <div class="code-src">icing/campaign.py, _seal(), _done(), _fresh()</div>
-      <p><code>_seal</code> writes the receipt <em>last</em>, after every listed file exists. It goes through
-        <code>integrity.atomic_json</code>, which writes to a <code>.tmp</code> file, flushes it to disk with
-        <code>fsync</code> and then renames it into place. A crash therefore leaves either no receipt or a
-        complete one, never half of one. <code>_done</code> does not just test that the receipt exists: it
-        re-hashes every listed file, so a result that was edited or corrupted after sealing stops the run with
-        "Sealed file changed". <code>_fresh</code> is the guard for stages that must start from nothing: a
-        leftover folder is refused, not overwritten.</p>
+      <p>The seal is written <em>last</em>, to a temporary file that is flushed to disk and renamed into
+        place. A crash leaves either no receipt or a complete one. Testing a seal hashes every listed file
+        again, so a result edited or corrupted after sealing stops the run with "Sealed file changed". The
+        third function refuses a leftover folder instead of overwriting it.</p>
 
       <figure>
         <div class="frame diagram-frame">
@@ -625,83 +659,86 @@ def _fresh(folder):
           <text x="40" y="250" class="d-muted">history.csv, flow.cfg</text><text x="40" y="270" class="d-muted">mesh.su2, assessment.json</text>
           <rect x="300" y="45" width="210" height="70" rx="8" class="d-warm"/>
           <text x="405" y="72" text-anchor="middle" class="d-text">ice/done.json</text>
-          <text x="405" y="94" text-anchor="middle" class="d-muted">sha256 of the 4 files</text>
+          <text x="405" y="94" text-anchor="middle" class="d-muted">sha256 of 4 files</text>
           <rect x="300" y="185" width="210" height="70" rx="8" class="d-accent"/>
           <text x="405" y="212" text-anchor="middle" class="d-text">flow/done.json</text>
-          <text x="405" y="234" text-anchor="middle" class="d-muted">sha256 of 7 files + iterations</text>
+          <text x="405" y="234" text-anchor="middle" class="d-muted">sha256 of 7 files</text>
           <rect x="590" y="110" width="210" height="80" rx="8" class="d-ok"/>
           <text x="695" y="140" text-anchor="middle" class="d-text">shot_05/done.json</text>
-          <text x="695" y="162" text-anchor="middle" class="d-muted">sha256 of flow, collect,</text>
-          <text x="695" y="180" text-anchor="middle" class="d-muted">ice and adapt done.json</text>
+          <text x="695" y="162" text-anchor="middle" class="d-muted">sha256 of the four</text>
+          <text x="695" y="180" text-anchor="middle" class="d-muted">stage seals</text>
           <path d="M220,80 H296" class="d-arrow" marker-end="url(#ah2)"/>
           <path d="M220,220 H296" class="d-arrow" marker-end="url(#ah2)"/>
           <path d="M510,80 L586,135" class="d-arrow" marker-end="url(#ah2)"/>
           <path d="M510,220 L586,165" class="d-arrow" marker-end="url(#ah2)"/>
-          <text x="560" y="250" class="d-muted">ice/progress.json also stores</text>
-          <text x="560" y="268" class="d-muted">sha256(flow/done.json) and</text>
-          <text x="560" y="286" class="d-muted">sha256(collect/done.json) as its anchor</text>
         </svg></div>
-        <figcaption><b>Figure 6.</b> Seals form a chain. Each stage receipt fingerprints its files; the shot
-          receipt fingerprints the four stage receipts. A CFD block's receipt adds an <em>anchor</em> (seed
-          hash, start and end iteration, order), and the ice stage's pointer file stores the hashes of the flow
-          and collection receipts it was computed from, so an ice checkpoint can never be resumed against
-          different loads ("Refusing a different glaze restart").</figcaption>
+        <figcaption><b>Figure 6.</b> Seals form a chain from result files to stage seals to the shot seal.</figcaption>
       </figure>
 
+      <p>In Figure 6, each stage seal fingerprints its files, and the shot seal fingerprints the four stage
+        seals. The ice stage also stores the hashes of the flow and collection seals it used, so an ice
+        checkpoint can never be resumed against different loads.</p>
+
       <h3>Two-slot checkpoints inside the ice stage</h3>
-      <p>The ice stage of one shot runs 50 increments and can take hours, so it is not "all or nothing".
-        After increment <i>n</i> the state goes into <code>slot_{n mod 2}</code>, then
-        <code>progress.json</code> is atomically rewritten to name that slot, its hash, the tick count and the
-        current increment length. The other slot still holds increment <i>n</i>-1. If the job dies while
-        writing a slot, the pointer still names the previous, complete one. On restart the stage reads the
-        pointer, verifies the slot's hash ("Corrupt latest glaze checkpoint" otherwise) and continues. Time is
-        counted in integer ticks of the thermal step (200 ticks per second at 5 ms), so a shot of 200 s ends
-        exactly at 200 s and not at 199.99999.</p>
+      <p>One shot's ice stage runs 50 increments and can take hours, so it is not all or nothing. After
+        increment <i>n</i> the state goes into slot <i>n</i> mod 2, and a pointer file is rewritten atomically
+        to name that slot and its hash. The other slot still holds increment <i>n</i>−1. If the job dies
+        mid-write, the pointer still names the complete slot. Time counts in whole ticks of the 5 ms thermal
+        step, so a 200 s shot ends at exactly 200 s, not 199.99999 s.</p>
 
       <h3>Identity: refusing changed inputs</h3>
-      <p>Before any stage runs, <code>check_identity</code> compares the inputs with the record stored in
-        <code>results_32/campaign.json</code> at the first start. The record has two parts:</p>
+      <p>Before any stage runs, the solver compares the inputs with an identity record stored at the first
+        start. The record has two parts:</p>
       <ul>
-        <li><b>computation</b>: a hash of the campaign file without its revisable gate limits, the hashes of
-          the nodal case, the CFD template and the seed restart, the schedule, the ice policy, the seeds per
-          bin, the SHA-256 of the SU2_CFD executable and the MPI rank count. Any change: "Campaign inputs,
-          executable or rank count changed; start a new output folder".</li>
-        <li><b>gates</b>: the CFD acceptance limits (<code>REVISABLE_CFD</code>). These decide acceptance
-          but never change a computed block, so they may change mid-campaign, but only with a
-          <code>gate_revision</code> record naming who authorised it, when and why. The revision is appended
-          to the log in <code>campaign.json</code> and the stored blocks are re-judged under the new limits.</li>
+        <li><b>The computation</b>: hashes of the campaign file (without its revisable gate limits), the
+          nodal case, the CFD template and the seed restart, plus the schedule, the ice policy, the seeds per
+          bin, the hash of the SU2 program and the number of MPI ranks. Any change stops the run, and you
+          must start a new output folder.</li>
+        <li><b>The gates</b>: the CFD acceptance limits. They decide acceptance but never change a computed
+          block, so they may change mid-campaign. Each change needs a revision record that names who
+          authorised it, when and why. The solver appends it to the identity log and judges the stored blocks
+          again under the new limits.</li>
       </ul>
-      <p>The model code itself is guarded one level down. Every thermal checkpoint stores a digest of the
-        executable model source (<code>integrity.model_sources</code>: an AST hash with comments and docstrings
-        stripped). Loading a checkpoint written by different model code is refused. The orchestration
-        modules (<code>campaign.py</code>, <code>hpc.py</code>, <code>glaze_campaign.py</code>, listed in
-        <code>ORCHESTRATION_SOURCES</code>) are exempt, because "they schedule and gate work but compute no
-        physics" (<code>campaign.load_state</code>, <code>glaze_campaign.load_glaze_state</code>).</p>
+      <p>The model code is guarded one level down. Every thermal checkpoint stores a fingerprint of the model
+        source, without comments, and a checkpoint from different model code is refused. The scheduling
+        modules are exempt, because they compute no physics.</p>
 
       <h3>Setting aside incomplete work</h3>
-      <p>When the scheduler kills a job in the middle of an SU2 block, that block folder exists but has no
-        seal. The next job would refuse it ("Incomplete CFD block ... preserved for review"). The cure is to
-        <b>rename, never delete</b>: <code>campaign.set_aside_incomplete</code> (and the cluster script
-        <code>hpc/nibi/resume.sh</code>) renames only the one trailing unsealed block of each unfinished shot to
-        <code>block_NNNNNNN.interrupted_&lt;UTC time&gt;</code> and logs it. That is exactly what happened in
-        shot 4 of case 3.2 on 15 November (Figure 2, call-out 6). Any other unsealed block is refused for
-        manual review. The glaze adaptation stage, which is a pure function of sealed inputs, sets aside its
-        own unsealed earlier attempt as <code>adapt.incomplete_&lt;time&gt;</code>
-        (<code>glaze_campaign._set_aside_incomplete</code>), a fix that came from run glz6_32, where a
-        half-written folder blocked every resubmission.</p>
+      <p>A job killed mid-block leaves a block folder without a seal, which the next job would refuse. The
+        cure is to <b>rename, never delete</b>. The resume step renames the one trailing unsealed block of
+        each unfinished shot, marking it as interrupted with the time, and logs it (Figure 2, call-out 6). It
+        does the same for an unsealed warm-start or adaptation folder. Any other unsealed block is refused
+        for review. The glaze adaptation, which depends only on sealed
+        inputs, sets aside its own unsealed attempt the same way and runs again.</p>
 
       <div class="callout why"><div class="callout-title">Why rename instead of delete</div>
-        <p>A failed or interrupted folder is evidence. Several fixes in
-          <code>docs/GLAZE_ROBUSTNESS.md</code> were found by reading such folders. Renaming keeps the evidence
-          and still lets the run continue from the last trustworthy point.</p></div>
+        <p>A failed or interrupted folder is evidence. Several fixes to the glaze path were found by reading
+          such folders. Renaming keeps the evidence and still lets the run continue from the last trustworthy
+          point.</p></div>
+
+      <details class="history"><summary>Where it lives, error messages, and the adaptation set-aside</summary>
+        <p>Code: <code>icing/campaign.py</code> → <code>_seal()</code>, <code>_done()</code>, <code>_fresh()</code>,
+          <code>check_identity()</code> (record in <code>results_NN/campaign.json</code>; revisable limits
+          <code>REVISABLE_CFD</code>; revisions via <code>gate_revision</code>),
+          <code>set_aside_incomplete()</code>, <code>load_state()</code>, <code>ORCHESTRATION_SOURCES</code>.
+          <code>icing/integrity.py</code> → <code>atomic_json()</code> (temporary file, <code>fsync</code>,
+          rename), <code>model_sources()</code> (AST hash of the model source).
+          <code>icing/glaze_campaign.py</code> → <code>load_glaze_state()</code>,
+          <code>_set_aside_incomplete()</code> (renames to <code>adapt.incomplete_&lt;time&gt;</code>).
+          Ice checkpoints: <code>ice/slot_0</code>, <code>ice/slot_1</code>, pointer
+          <code>ice/progress.json</code>. Cluster side: <code>hpc/nibi/resume.sh</code>.</p>
+        <p>Refusals you may see: "Refusing a different glaze restart", "Corrupt latest glaze checkpoint",
+          "Campaign inputs, executable or rank count changed; start a new output folder", "Incomplete CFD block
+          ... preserved for review". The adaptation set-aside came from run glz6_32, where a half-written
+          folder blocked every resubmission.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="walltime">Time budgets, walltime and launch faults <span class="level advanced">Advanced</span></h2>
-      <p>A stage killed by the scheduler is lost work, so the campaign tries never to start a stage that
-        cannot finish before the job's deadline. Before each stage it asks <code>hpc.require_time</code>
-        with an estimate. If the estimate does not fit, it raises <code>WalltimeExhausted</code>;
-        <code>run_resumable</code> catches it and exits with status 75; the batch script resubmits the same
-        command, and the new job skips every sealed stage.</p>
+      <p>How does a job avoid being killed mid-stage? The campaign never starts a stage that cannot finish
+        before the job's deadline (its walltime). Before each stage it compares an estimate with the time
+        left. If the stage does not fit, it stops cleanly with exit status 75; the batch script resubmits
+        the same command, and the new job skips every sealed stage.</p>
 <pre><code class="language-python">RESUBMIT_EXIT_CODE = 75  # EX_TEMPFAIL: stopped cleanly; resubmit the same command.
 
 def require_time(estimate_seconds, *, label='next stage', environ=None, now=None):
@@ -722,64 +759,63 @@ def run_resumable(main, *args, **kwargs):
         print(f'Stopped cleanly for resubmission: {stop}', file=sys.stderr, flush=True)
         raise SystemExit(RESUBMIT_EXIT_CODE) from None</code></pre>
       <div class="code-src">icing/hpc.py, require_time(), run_resumable() (validation of arguments omitted)</div>
-      <p>There are two different "no time" errors. <code>WalltimeExhausted</code> means "not enough time left
-        in <em>this</em> job": resubmit. <code>WalltimeTooShort</code> means "this stage would not fit even in
-        a fresh job": resubmitting would loop forever, so it is a real failure. Any other exception also
-        propagates: "a real failure must not be resubmitted".</p>
+      <p>There are two "no time" errors. One means too little time is left in <em>this</em> job, so it
+        resubmits. The other means the stage would not fit even in a fresh job; resubmitting would loop
+        forever, so it is a real failure. Any other error also stops the chain.</p>
 
       <h3>Where the estimates come from</h3>
-      <p><code>Timings</code> keeps the <em>longest</em> observed duration of each stage kind in
-        <code>timings.json</code> and returns it times a safety factor <code>SAFETY = 1.5</code>. Before a
-        stage kind has been timed, defaults apply (30 min for the first CFD block, 4 h for collection, 20 min
-        per ice increment, 30 min for adaptation). The case 3.2 run ended with:</p>
+      <p>The campaign remembers the <em>longest</em> time each kind of stage has taken and multiplies it by
+        a safety factor of 1.5. Untimed stages use defaults, from 20 minutes per ice increment to 4 hours for
+        collection. The case 3.2 run ended with these records:</p>
 <pre><code class="language-json">{ "cfd_2000": 636.2, "cfd_10000": 3023.4, "collect": 2842.0, "ice": 95.2, "adapt": 26.1 }</code></pre>
       <div class="code-src">runs/nibi/glz81_32 → results_32/timings.json (seconds, rounded)</div>
-      <p>So the next 10,000-iteration block would only start with at least 1.5 × 3,023 s ≈ 76 min left.
-        <code>cfd_block_estimate</code> handles a block length that has never been timed: it scales the first
-        block linearly, but caps the result at half a job window. The reason is in its docstring: scaling a
-        10-iteration pilot block (which is mostly startup and output time) gave 2,100 s against 87 s
-        measured, and two pilots were refused at 8,870 s and 21,045 s. SU2 itself is also bounded:
-        <code>solver_timeout</code> gives it the smaller of its budget and the time left, so a solver stopped at
-        the deadline leaves a recorded <code>timed_out</code> execution rather than an unrecorded kill.</p>
+      <p>So a 10,000-iteration block starts only with at least 1.5 × 3,023 s ≈ 76 minutes left. An untimed
+        block length is scaled from the first block but capped at half a job, because tiny pilot blocks are
+        mostly startup time. SU2 itself gets the smaller of its budget and the time left, so a deadline stop
+        leaves a recorded timeout, not an unrecorded kill.</p>
 
       <h3>MPI launch faults</h3>
-      <p>On Nibi, <code>srun</code> sometimes "started 0 of N tasks" while still exiting 0 (seen in ms_rg15,
-        glz6_32 and msb_pilot on 2026-11-11). <code>run_with_launch_retries</code> recognises a stage folder
-        whose launch never started SU2, renames it <code>*.launch_failed_&lt;time&gt;</code>, logs it in
-        <code>launch_failures.json</code>, waits 120 s and tries again. After 3 failures in one job it raises
-        <code>LaunchUnavailable</code> (a subclass of <code>WalltimeExhausted</code>, so the job resubmits for
-        a fresh allocation); after 9 failures of the same stage it stops for review.</p>
+      <p>On Nibi the MPI launcher sometimes started none of its tasks yet exited without error.
+        The campaign spots a launch that never started SU2, renames the folder, logs it, waits 120 s and
+        retries. After three failures in one job it stops cleanly so the next job gets fresh nodes; after
+        nine failures of one stage it stops for review.</p>
+
+      <details class="history"><summary>Where it lives, the pilot estimates and the launch faults</summary>
+        <p>Code: <code>icing/hpc.py</code> → <code>require_time()</code>, <code>run_resumable()</code>,
+          <code>WalltimeExhausted</code>, <code>WalltimeTooShort</code>, <code>solver_timeout()</code>.
+          <code>icing/campaign.py</code> → <code>Timings</code> (<code>timings.json</code>,
+          <code>SAFETY = 1.5</code>, <code>DEFAULT_ESTIMATES</code>), <code>cfd_block_estimate()</code>,
+          <code>run_with_launch_retries()</code> (renames to <code>*.launch_failed_&lt;time&gt;</code>, logs to
+          <code>launch_failures.json</code>; <code>LaunchUnavailable</code> is a subclass of
+          <code>WalltimeExhausted</code>; constants <code>LAUNCH_ATTEMPTS_PER_JOB = 3</code>,
+          <code>LAUNCH_RETRY_SECONDS = 120</code>, <code>LAUNCH_FAILURES_PER_BLOCK = 9</code>).</p>
+        <p>From the docstring of <code>cfd_block_estimate</code>: scaling a 10-iteration pilot block gave
+          2,100 s against 87 s measured, and two pilots were refused at 8,870 s and 21,045 s. The
+          <code>srun</code> "started 0 of N tasks" fault was seen in runs ms_rg15, glz6_32 and msb_pilot on
+          2026-11-11.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="hpc">Running on the Nibi cluster <span class="level advanced">Advanced</span></h2>
-      <p>Nibi is an Alliance (Digital Research Alliance of Canada) cluster with 192-core nodes, Slurm, and
-        modules for SU2 8.4.0 and Gmsh 4.13.1 (<code>hpc/nibi/README.md</code>). The workflow is built so that
-        what runs there is exactly what was prepared and reviewed on the PC.</p>
+      <p>How does a campaign get to the cluster and back? Nibi is a Digital Research Alliance of Canada
+        cluster with 192-core nodes, the Slurm scheduler, SU2 8.4.0 and Gmsh 4.13.1. The workflow ensures
+        that what runs there is exactly what was prepared and reviewed on the PC.</p>
       <ol class="steps">
-        <li><b>Install</b> (<code>hpc/nibi/install.sh</code>). Checks out an exact commit, detached, refusing
-          a checkout with local edits, builds a virtual environment and records it in
-          <code>~/icing/install.json</code>. A one-off toolchain <b>preflight</b>
-          (<code>preflight.sbatch</code> / <code>preflight.py</code>: SU2 CFD and DEF under <code>srun</code>,
-          rough-wall SST, Gmsh, VTK) passed on 2026-11-07 (job 26429985).</li>
-        <li><b>Freeze a package on the PC.</b> A preparation tool (e.g.
-          <code>tools/prepare_rg15_glaze_package.py</code>) writes the case files, the mesh, a
-          <code>run.py</code>, the experiment plan <code>EXPERIMENT_PLAN.txt</code> and a
-          <code>manifest.json</code> with the SHA-256 of every input. <code>run.py</code> checks the manifest
-          before every command, so a frozen input cannot drift.</li>
-        <li><b>Copy and submit</b> (<code>push_package.ps1</code>, then <code>submit.sh</code>).
-          <code>submit.sh</code> copies the package and a read-only snapshot of the installed code into
-          <code>$SCRATCH/icing_runs/&lt;name&gt;</code>, writes <code>provenance.json</code> (commit and
-          hashes) and <code>job.env</code>, and submits <code>run_package.sbatch</code>. The pilot always
-          runs first; the full run only after its <code>COMPLETED</code> file exists.</li>
-        <li><b>Chained jobs</b> (<code>run_package.sbatch</code>). Each job derives
-          <code>ICING_JOB_DEADLINE</code> from the Slurm time limit minus a margin (3,600 s for the RG-15
-          runs), exports the site executables, refuses to continue if they differ from the first job's
-          (<code>executables.json</code>), and runs the package command. Then it acts on the exit status.</li>
-        <li><b>Return.</b> On success <code>run.py</code> bundles a small return archive; on failure the EXIT
-          trap writes <code>FAILED</code> and <code>archive_failure.sh</code> packs everything into
-          <code>failure_&lt;jobid&gt;_return.tar.gz</code>. The user drops returned files into
-          <code>from_nibi/</code>; they are moved, bytes unchanged, to <code>runs/nibi/&lt;run name&gt;/</code>
-          before anything reads them (standing rule in <code>AGENTS.md</code>).</li>
+        <li><b>Install</b> one exact commit, refusing local edits, and record it. A one-off check runs SU2,
+          the mesh deformer, Gmsh and VTK on the cluster.</li>
+        <li><b>Freeze a package on the PC:</b> case files, mesh, runner, experiment plan, and a manifest with
+          the hash of every input. The runner checks the manifest before every command.</li>
+        <li><b>Copy and submit.</b> The package and a read-only code snapshot go into a run folder on the
+          cluster's scratch disk, with the commit and hashes recorded. The test plan runs the pilot first,
+          and the full run only after the pilot completes.</li>
+        <li><b>Chained jobs.</b> Each job's deadline is its Slurm time limit minus a margin (one hour for the
+          RG-15 runs). It refuses solver programs that differ from the first job's.</li>
+        <li><b>Return.</b> On success the runner bundles a small return archive; on failure the job packs
+          everything into a failure archive. Returned files go into <code>from_nibi/</code> and are moved,
+          bytes unchanged, to <code>runs/nibi/&lt;run name&gt;/</code> before use.</li>
+        <li><b>Archive.</b> Finished run folders are packed, one verified archive per run, to free the
+          scratch disk's file quota. The script checks the archive before it removes a folder, and it refuses
+          to run while jobs are queued.</li>
       </ol>
 <pre><code class="language-bash">case "$status" in
     0) date -Is &gt; "$run/COMPLETED"; echo "Run complete." ;;
@@ -796,29 +832,77 @@ def run_resumable(main, *args, **kwargs):
     *) echo "exit $status in job $SLURM_JOB_ID" &gt; "$run/FAILED" ;;
 esac</code></pre>
       <div class="code-src">hpc/nibi/run_package.sbatch (end of the script)</div>
-      <p>The run ends in exactly one of three marker files: <code>COMPLETED</code>, <code>STOPPED</code> (the
-        chain limit, 8 jobs for the RG-15 runs) or <code>FAILED</code>. A node failure leaves none of them
-        cleanly; <code>resume.sh</code> then checks that the stop was the cluster's fault (a signal exit, not a
-        model error), sets aside the trailing unsealed work and resubmits with the run's own frozen runner.
-        For glz81_32 the record reads: job 27359690 submitted 2026-11-14 20:23, resumed as job 27435273 on
-        2026-11-15 09:42 after the node failure, and <code>FAILED</code> "exit 1 in job 27435273" on
-        2026-11-16 16:26 (<code>runs/nibi/glz81_32/submissions.log</code>, <code>jobs.log</code>,
-        <code>FAILED</code>).</p>
+      <p>The end of each job decides what happens next (Figure 7). Exit 0 means the campaign finished:
+        <code>COMPLETED</code>. Exit 75 is a clean stop for time, so the job queues its successor, or writes
+        <code>STOPPED</code> at the chain limit (eight jobs for the RG-15 runs). Any other exit writes
+        <code>FAILED</code>.</p>
+
+      <figure>
+        <div class="frame diagram-frame">
+        <svg class="diagram" viewBox="0 0 820 260" role="img" aria-label="Life cycle of a chained cluster job: a job runs until near its deadline; exit 75 queues the next job unless the chain limit is reached; exit 0 completes; any other exit fails">
+          <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker></defs>
+          <rect x="20" y="95" width="130" height="60" rx="8" class="d-box"/>
+          <text x="85" y="130" text-anchor="middle" class="d-text">submit</text>
+          <rect x="210" y="85" width="190" height="80" rx="8" class="d-accent"/>
+          <text x="305" y="118" text-anchor="middle" class="d-text">job k</text>
+          <text x="305" y="142" text-anchor="middle" class="d-muted">deadline − margin</text>
+          <path d="M150,125 H206" class="d-arrow" marker-end="url(#ah3)"/>
+          <rect x="560" y="20" width="230" height="50" rx="8" class="d-ok"/>
+          <text x="675" y="50" text-anchor="middle" class="d-text">COMPLETED</text>
+          <rect x="560" y="100" width="230" height="50" rx="8" class="d-box"/>
+          <text x="675" y="130" text-anchor="middle" class="d-text">STOPPED (job limit)</text>
+          <rect x="560" y="180" width="230" height="50" rx="8" class="d-warm"/>
+          <text x="675" y="210" text-anchor="middle" class="d-text">FAILED → archive</text>
+          <path d="M400,105 L556,48" class="d-arrow" marker-end="url(#ah3)"/>
+          <text x="470" y="62" class="d-muted">exit 0</text>
+          <path d="M400,125 H556" class="d-arrow" marker-end="url(#ah3)"/>
+          <text x="440" y="118" class="d-muted">75, limit</text>
+          <path d="M400,145 L556,202" class="d-arrow" marker-end="url(#ah3)"/>
+          <text x="470" y="200" class="d-muted">other</text>
+          <path d="M305,165 V215 H180 V145 H206" class="d-arrow" fill="none" marker-end="url(#ah3)"/>
+          <text x="305" y="240" text-anchor="middle" class="d-muted">exit 75: queue job k+1</text>
+        </svg></div>
+        <figcaption><b>Figure 7.</b> How a chain of cluster jobs ends.</figcaption>
+      </figure>
+
+      <p>A node failure leaves none of the three files. A resume script then checks that the cluster, not
+        the model, caused the stop, sets aside the unsealed work and resubmits with the run's frozen runner.
+        The case 3.2 run went through exactly this before failing with its shot-6 energy error.</p>
 
       <div class="callout plain"><div class="callout-title">In plain words</div>
         <p>On the PC you freeze a package and write down, in advance, what you expect it to show. On the
           cluster a job runs until it is nearly out of time, stops cleanly between stages, and queues its own
-          successor. When something goes wrong for a physics or code reason, the chain stops and everything is
+          successor. When something goes wrong for a physics or code reason, the chain stops. Everything is
           packed up and sent home for diagnosis; nothing is retried blindly.</p></div>
 
       <div class="callout limits"><div class="callout-title">Assumptions and limits</div>
         <ul>
-          <li>Nibi runs SU2 8.4.0 while the workstation uses 8.5.0. A 172,000-iteration replay matched to
-            about 10⁻⁸ in forces and wall fields (<code>hpc/nibi/README.md</code>), so results may be pooled,
-            but one run must never mix builds; <code>run_package.sbatch</code> enforces that.</li>
+          <li>Nibi runs SU2 8.4.0 while the workstation uses 8.5.0. A replay of 172,000 iterations matched to
+            about 10⁻⁸ in forces and wall fields, so results may be pooled. One run must never mix builds,
+            and the job script enforces that.</li>
           <li>The prospective experiment plan that every package carries is described on the
             <a href="validation.html#plans">next page</a>.</li>
         </ul></div>
+
+      <details class="history"><summary>Where it lives, and the cluster records</summary>
+        <p>Code: <code>hpc/nibi/</code>: <code>install.sh</code> (records <code>~/icing/install.json</code>),
+          <code>preflight.sbatch</code> / <code>preflight.py</code>, <code>push_package.ps1</code>,
+          <code>submit.sh</code> (writes <code>provenance.json</code> and <code>job.env</code>; options
+          <code>--time</code>, <code>--max-jobs</code>, <code>--margin</code>), <code>run_package.sbatch</code>
+          (<code>ICING_JOB_DEADLINE</code>, <code>executables.json</code>, <code>ICING_MAX_JOBS</code>),
+          <code>archive_failure.sh</code> (<code>failure_&lt;jobid&gt;_return.tar.gz</code>),
+          <code>resume.sh</code> (also renames unsealed <code>warm/</code> and <code>adapt/</code>
+          folders; refuses model-error exits 1-127 and out-of-memory jobs), <code>archive_runs.sh</code> (one
+          <code>.tar.gz</code> per run in <code>$SCRATCH/icing_archives/</code>, file count read back,
+          sha256 in <code>MANIFEST.tsv</code>; dry run unless <code>--go</code>; never overwrites an archive), <code>README.md</code>. Package builders: <code>tools/prepare_rg15_*_package.py</code>; each
+          package holds <code>run.py</code>, <code>manifest.json</code> and <code>EXPERIMENT_PLAN.txt</code>.
+          The standing rule for <code>from_nibi/</code> is in <code>AGENTS.md</code>.</p>
+        <p>Preflight passed 2026-11-07 (job 26429985). Job length: 3 days for v8.1, 2 days for the RG-15
+          3.3 density packages (commit d045b8e). glz81_32: job 27359690 (2026-11-14), resumed as 27435273
+          after the node failure, <code>FAILED</code> "exit 1 in job 27435273" on 2026-11-16
+          (<code>submissions.log</code>, <code>jobs.log</code>). The 8.4.0/8.5.0 replay is in
+          <code>hpc/nibi/README.md</code>.</p>
+      </details>
     </article>
   </main>
 </div>

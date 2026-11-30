@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -21,9 +21,9 @@
       <div class="kicker">Step 12 · How we know it works</div>
       <h1>How we know it works (and what we do not know yet)</h1>
       <p class="lede">A solver can be correct as a program and still be wrong about ice. This page separates
-        the two questions, shows the evidence the project has for each, and states plainly where it stands
-        today: the numerics are well verified in many places, and no physical validation of predicted ice
-        shapes has been achieved yet.</p>
+        those two questions and shows the evidence for each. By the end you will know which parts of the
+        solver are checked against exact answers, which have been compared with measurements, and why no
+        physical validation of predicted ice shapes has been achieved yet.</p>
 
       <div class="toc"><strong>On this page</strong>
         <ol>
@@ -42,18 +42,18 @@
       <h2 id="vv">Verification is not validation <span class="level basic">Basic</span></h2>
       <p>Two different questions hide behind "does it work?".</p>
       <ul>
-        <li><b>Verification</b>: does the program solve the equations it claims to solve, correctly and with a
-          known numerical error? You answer this with mathematics: exact solutions, refinement studies,
-          conservation checks, independent re-implementations.</li>
-        <li><b>Validation</b>: are those equations the right description of real icing? You can only answer
-          this with measurements: ice shapes, collection efficiencies, heat transfer measured in a tunnel,
-          each with a known measurement uncertainty.</li>
+        <li><b>Verification</b>: does the program solve its equations correctly, with a known numerical
+          error? You answer this with mathematics: exact solutions, refinement studies, conservation checks
+          and independent re-implementations.</li>
+        <li><b>Validation</b>: are those equations the right description of real icing? Only measurements
+          can answer this: ice shapes, collection efficiencies or heat transfer measured in a wind tunnel,
+          each with a known uncertainty.</li>
       </ul>
-      <p>A model can pass every verification test and still predict the wrong ice, because a physical effect
-        is missing or a closure is wrong. The project's physics review says this in so many words:
-        "Conservation tests, numerical convergence and agreement with experiments are different requirements.
-        Passing one does not establish the others. No overall physical-validation claim is supported yet."
-        (<code>docs/PHYSICS_REVIEW.md</code>, introduction).</p>
+      <p>A model can pass every verification test and still predict the wrong ice. A physical effect may be
+        missing, or a closure may be wrong. (A closure is an approximate sub-model, such as a drag law.) The
+        project's physics review keeps the two kinds of evidence apart on purpose. Conservation, numerical
+        convergence and agreement with experiment are separate requirements, and passing one does not
+        establish the others. So far the review supports no overall claim of physical validation.</p>
 
       <figure>
         <div class="frame diagram-frame">
@@ -84,67 +84,97 @@
           <text x="560" y="466" class="d-muted">Solid: reached. Dashed: not reached.</text>
           <text x="40" y="466" class="d-muted">Rungs 5-6: done, with unexplained gaps (see text).</text>
         </svg></div>
-        <figcaption><b>Figure 1.</b> A ladder of evidence. The lower four rungs are verification; they are
-          necessary but say nothing about real ice. Rung 5 compares with other people's calculations, rung 6
-          with measurements. Only rung 7, agreement within a quantified measurement and model uncertainty,
-          would be validation. The project has many results on rungs 1-4, comparisons with open discrepancies
-          on rungs 5-6, and nothing on rung 7.</figcaption>
+        <figcaption><b>Figure 1.</b> A ladder of evidence, from a program that runs to a validated
+          prediction.</figcaption>
       </figure>
 
+      <p>Read Figure 1 from the bottom. Rungs 1 to 4 are verification: they are necessary, but they say
+        nothing about real ice. Rung 5 compares the solver with other people's calculations, and rung 6 with
+        measurements. Only rung 7 would be validation: agreement within a stated measurement and model
+        uncertainty. The project has many results on rungs 1 to 4, comparisons with open gaps on rungs 5
+        and 6, and nothing on rung 7.</p>
+
       <div class="callout plain"><div class="callout-title">In plain words</div>
-        <p>Verification asks "did we build the thing right?"; validation asks "did we build the right thing?".
-          This project has a lot of evidence for the first and, so far, only open comparisons for the second.
-          The documents are careful never to mix them: every result file carries flags like
-          <code>"physical_validation": false</code> or <code>"experimental_validation_pass": false</code>.</p></div>
+        <p>Verification asks whether we built the thing right. Validation asks whether we built the right
+          thing. This project has a lot of evidence for the first and, so far, only open comparisons for the
+          second. Every result file states which kind of evidence it is.</p></div>
+
+      <details class="history"><summary>Evidence: where the distinction is written down</summary>
+        <p>The physics review (<code>docs/PHYSICS_REVIEW.md</code>, introduction) states that conservation
+          tests, numerical convergence and agreement with experiments are different requirements, and that no
+          overall physical-validation claim is supported yet. Result files carry flags such as
+          <code>"physical_validation": false</code> or <code>"experimental_validation_pass": false</code>.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="tests">The unit-test suite <span class="level basic">Basic</span></h2>
-      <p>The first line of defence is a suite of fast automated tests in <code>tests/</code>. They do not run
-        SU2 or any long computation; they check small pieces against hand-computable answers. The README
-        gives the command, run from the project root:</p>
+      <p>How do you know each small piece of the solver does what it should? The first line of defence is a
+        suite of fast automated tests. They run no CFD (computational fluid dynamics) and no long
+        computation. Each one checks a small piece of the solver against an answer you could work out by
+        hand. You run the whole suite from the project root:</p>
 <pre><code class="language-bash">python -m unittest discover -s tests -v</code></pre>
       <div class="code-src">README.md, "Fresh checkout"</div>
-      <p>GitHub Actions runs the same suite on Windows and Linux with Python 3.11 and 3.12 (README). The suite was not
-        run for this guide; the counts below come from reading the files.</p>
+      <p>GitHub Actions runs the same suite on Windows and Linux, with Python 3.11 and 3.12. When the current
+        RG-15 package was prepared, the full suite passed except for one known failure. The counts in Figure 2
+        come from reading the test files.</p>
 
       <figure>
         <div class="frame"><img src="figures/validation_tests.png" alt="Horizontal bar chart of test functions per subsystem"></div>
-        <figcaption><b>Figure 2.</b> Composition of the suite: 227 test files (<code>tests/test_*.py</code>) with
-          1,007 functions named <code>test_...</code>, grouped by subsystem from their file names. The grouping
-          is a keyword rule in <code>_build/fig_validation.py</code> (<code>CATEGORIES</code>), so a file that
-          touches two subsystems is counted once. The largest groups are orchestration and restart (236) and
-          ice growth and geometry (232): the parts with the most bookkeeping. Count from 2026-11-17; the
-          suite grows almost daily (the 2026-10-17 audit in <code>docs/VALIDATION.md</code> counted 127).</figcaption>
+        <figcaption><b>Figure 2.</b> Test functions per subsystem, counted from the test
+          files.</figcaption>
       </figure>
 
-      <p>The tests check things like: local and global water conservation, analytic phase-change limits,
-        restart equivalence (stop and resume gives the same bits), refusal of a changed sealed file, correct
-        unit conversion of SU2 wall fields, exact conservation of a front-merging fill
-        (<code>test_front_merging</code>), and the corner-growth rule (<code>test_corner_growth</code>, seven
-        tests). Many tests encode a past failure: for example
-        <code>test_a_collinear_wall_vertex_is_never_filled_into_a_flat_element</code> reproduces the defect
-        that stopped the case 3.2 run (<code>docs/GLAZE_ROBUSTNESS.md</code>, R41).</p>
+      <p>Figure 2 groups the 1,114 test functions in 241 files by subsystem. The largest groups are ice
+        growth and geometry (283 tests) and orchestration and restart (249). These are the parts with the most
+        bookkeeping. The tests check, for example:</p>
+      <ul>
+        <li>local and global water conservation;</li>
+        <li>phase-change limits that have analytic answers;</li>
+        <li>restart equivalence: a run stopped and resumed gives the same bits;</li>
+        <li>refusal to run when a sealed input file has changed;</li>
+        <li>the unit conversion of the wall fields that SU2 writes;</li>
+        <li>exact conservation when the solver fills the gap between ice fronts that meet;</li>
+        <li>the rule for ice growth at corners.</li>
+      </ul>
+      <p>Many tests encode a past failure. One reproduces the defect that stopped a case 3.2 glaze run: a wall
+        vertex lying in line with its neighbours was filled into a flat element.</p>
       <div class="callout limits"><div class="callout-title">Assumptions and limits</div>
         <ul><li>A passing suite shows that each piece does what its author intended. It cannot show that the
-          intention is physically right, and it does not exercise the full coupled campaign at production
+          intention is physically right. It also does not exercise the full coupled campaign at production
           scale; that is what pilots and packages are for (<a href="campaign.html">Step 11</a>).</li></ul></div>
+
+      <details class="history"><summary>Evidence: counts and examples</summary>
+        <p>Counts: 241 files <code>tests/test_*.py</code> with 1,114 functions named <code>test_...</code>, at
+          HEAD 3f65894 (2026-11-29). The grouping is a keyword rule on file names (<code>CATEGORIES</code> in
+          <code>_build/fig_validation.py</code>), so a file that touches two subsystems is counted once. The
+          suite grows quickly: the 2026-10-17 audit in <code>docs/VALIDATION.md</code> counted 127 passing
+          tests. Suite result: the preflight of the <code>rg15_rime_glaze_nibi_20261128</code> entry in
+          <code>VALIDATION_RUN_PLAN.txt</code> (code 7268906) records 1,111 tests, all passing except the
+          pre-existing <code>test_collected_phase.test_refreshed_droplets_enter_film_once_with_one_clock_advance</code>.
+          A run for this guide at HEAD (WSL venv, Python 3.10, below the README's 3.11+) did not finish within
+          its 14-minute limit, so it gives no result. Examples:
+          <code>test_front_merging</code>, <code>test_corner_growth</code> (seven tests), and
+          <code>test_a_collinear_wall_vertex_is_never_filled_into_a_flat_element</code>, which reproduces
+          incident R41 of <code>docs/GLAZE_ROBUSTNESS.md</code>.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="exact">Checks against exact solutions <span class="level intermediate">Intermediate</span></h2>
-      <p>The strongest verification uses a problem whose exact answer is known in closed form. Three are
-        shown in Figure 3.</p>
+      <p>The strongest verification uses a problem whose exact answer is known in closed form. Figure 3 shows
+        three of them.</p>
 
       <h3>Stefan freezing: ice growing on a cold wall</h3>
       <p>Liquid water at the melting point \(T_m\) sits on a wall held at \(T_\text{cold}\) = 263.15 K. Ice
-        grows from the wall; the heat of fusion released at the ice-water interface must be conducted through
-        the ice into the wall. With no airflow, evaporation or liquid heating, this one-dimensional problem
-        (the one-phase Stefan problem) has an exact similarity solution: the thickness grows like the square
-        root of time,</p>
+        grows from the wall. The heat of fusion released at the ice-water interface must flow through the ice
+        into the wall. With no airflow, no evaporation and no heating of the liquid, this is the one-phase
+        Stefan problem. It has an exact solution in which the thickness grows with the square root of
+        time:</p>
       $$ s(t) = 2\lambda\sqrt{\alpha t}, \qquad \lambda\, e^{\lambda^2}\operatorname{erf}\lambda = \frac{c_i\,(T_m - T_\text{cold})}{L_f\sqrt{\pi}}, $$
-      <p>where \(\alpha = k/(\rho c_i)\) is the thermal diffusivity of ice (k = 2.2 W/m/K, ρ = 917 kg/m³),
-        \(c_i\) its specific heat and \(L_f\) the latent heat. The right-hand side is the Stefan number
-        divided by \(\sqrt\pi\); here St = 0.0629 and λ = 0.17557. The tool solves this with the production
-        ice-column code and compares the thickness after 2 s.</p>
+      <p>Here \(\alpha = k/(\rho c_i)\) is the thermal diffusivity of ice, with k = 2.2 W/m/K and
+        ρ = 917 kg/m³. \(c_i\) is the specific heat of ice and \(L_f\) the latent heat of fusion. The
+        right-hand side is the Stefan number St divided by \(\sqrt\pi\); here St = 0.0629 and λ = 0.17557.
+        The check runs the solver's own ice-column code on this problem and compares the thickness after
+        2 s.</p>
 <pre><code class="language-python">rho, k, cold = 917., 2.2, 263.15
 alpha = k/(rho*CI)
 stefan = CI*(TM-cold)/LF
@@ -155,255 +185,489 @@ thickness = lambda t: 2*lam*np.sqrt(alpha*t)
 for cells, steps in ((16, 40), (32, 80), (64, 160)):   # refine depth and time together
     ...</code></pre>
       <div class="code-src">tools/verify_stefan_growth.py, verify() (simplified)</div>
-      <p>Starting at t = 1 s (the exact solution has zero thickness at t = 0, which no grid can hold) avoids
-        the singularity; the initial temperature is integrated to cell averages so the start is exact. Halving
-        the cell size and the time step together halves the error: 0.2703 %, 0.1348 %, 0.06733 %, which is
-        first-order convergence, as expected from the scheme. The mass residual is below 1.1 × 10⁻¹⁵ kg/m² and
-        the global energy residual below 2 × 10⁻¹⁰ J/m² at every level
-        (<code>runs/stefan_growth_verification_001/report.json</code>).</p>
+      <p>The exact solution has zero thickness at t = 0, which no grid can hold. So the check starts at
+        t = 1 s, with the initial temperature set to cell averages of the exact solution. Halving the cell
+        size and the time step together halves the error: 0.2703 %, then 0.1348 %, then 0.06733 %. That is
+        first-order convergence, which is what the scheme is designed to give. The mass residual stays below
+        1.1 × 10⁻¹⁵ kg/m² at every level, and the energy residual below 2 × 10⁻¹⁰ J/m².</p>
 
       <h3>Film transport: water pushed along by air shear</h3>
-      <p>With constant shear τ and no phase change, the thin-film equation reduces to a scalar conservation
-        law, \( h_t + \left(\tau h^2/(2\mu)\right)_s = 0 \), whose exact solution follows characteristics until
-        a shock forms at about 0.597 s. <code>tools/verify_film.py</code> compares the finite-volume cell
-        averages on a circle at 0.1 s: the L1 error falls from 0.719 % at 40 panels to 0.0896 % at 320, an
-        observed order of 1.000; mass error at most 8.7 × 10⁻¹⁹ kg/m
-        (<code>runs/film_refinement_001/refinement.json</code>).</p>
+      <p>With a constant air shear τ and no phase change, the thin-film equation reduces to a single
+        conservation law:</p>
+      $$ h_t + \left(\frac{\tau h^2}{2\mu}\right)_s = 0, $$
+      <p>where h is the film thickness, s the distance along the wall and μ the viscosity of water. Its
+        exact solution follows characteristics until a shock forms, at about 0.597 s. The check compares the
+        solver's cell averages on a circle at 0.1 s, well before the shock. The L1 error (the average error
+        along the wall) falls from 0.719 % at 40 panels to 0.0896 % at 320. That is an observed order of
+        1.000. Mass is conserved to 8.7 × 10⁻¹⁹ kg/m.</p>
 
       <h3>Droplet seeding: how many seeds are enough</h3>
-      <p>On a 16-panel polygon in a uniform stream the exact droplet flux on each panel is a projected
-        area. The production refinement loop doubles the seeds until the panel distribution changes by less
-        than 1 % twice in a row. It stopped at 4,096 seeds; the error against the exact flux was then 0.187 %
-        (panel L1) with a total-capture difference of -8.4 × 10⁻⁵
-        (<code>runs/seed_refinement_analytic_001/verification.json</code>).</p>
+      <p>On a 16-sided polygon in a uniform stream, the exact droplet flux on each panel is simply its
+        projected area. The solver's seed refinement doubles the number of droplet seeds until the flux per
+        panel changes by less than 1 %, twice in a row. Here it stopped at 4,096 seeds. The error against the
+        exact flux was then 0.187 %, summed over the panels. The total capture differed by −8.4 × 10⁻⁵.</p>
 
       <figure>
         <div class="frame"><img src="figures/validation_refinement.png" alt="Three log-log refinement plots: Stefan thickness error, film L1 error and droplet seed refinement"></div>
-        <figcaption><b>Figure 3.</b> Refinement studies with exact answers. <b>(1)</b> Stefan freezing: error
-          halves with each joint halving of cell size and step: first order. <b>(2)</b> Film transport:
-          observed order 1.000 against the characteristic solution. <b>(3)</b> Seed refinement: blue is the
-          true error against the exact projected flux; orange is what the solver can see, the change from the
-          previous level. The rule stops when orange is below 1 % twice (circled). Orange is a reasonable but
-          not perfect proxy for blue: at 2,048 seeds it reads 0.59 % while the true error is 0.21 %.
-          Script <code>_build/fig_validation.py</code>.</figcaption>
+        <figcaption><b>Figure 3.</b> Three refinement studies against exact answers.</figcaption>
       </figure>
+
+      <p>In the first two panels of Figure 3, the error follows the dashed line of slope −1 (call-outs 1
+        and 2): each halving of the cell size halves the error. The third panel needs a closer look. Blue is
+        the true error against the exact flux. Orange is what the solver can see: the change from the
+        previous level. The rule stops when orange stays below 1 % twice (circled, call-out 3). Orange is a
+        fair but imperfect stand-in for blue. At 2,048 seeds it reads 0.59 %, while the true error is
+        0.21 %.</p>
 
       <div class="callout limits"><div class="callout-title">Assumptions and limits</div>
         <ul>
-          <li>The Stefan problem is planar pure-ice freezing with liquid exactly at T<sub>m</sub>. It checks
-            conduction, latent heat and the moving boundary; the report itself says "not airfoil experimental
-            validation".</li>
-          <li>The film test has no freezing and constant shear; the seed test has no flow deflection. Each
-            checks one operator in isolation.</li>
+          <li>The Stefan problem is planar freezing of pure ice, with the liquid exactly at T<sub>m</sub>. It
+            checks conduction, latent heat and the moving boundary, and nothing about airfoils.</li>
+          <li>The film test has no freezing and constant shear. The seed test has no flow to deflect the
+            droplets. Each checks one operator alone.</li>
         </ul></div>
+
+      <details class="history"><summary>Evidence: reports and scripts</summary>
+        <p>Stefan: <code>tools/verify_stefan_growth.py</code>, report
+          <code>runs/stefan_growth_verification_001/report.json</code>, which describes itself as not airfoil
+          experimental validation. Film: <code>tools/verify_film.py</code>,
+          <code>runs/film_refinement_001/refinement.json</code>. Seeds:
+          <code>runs/seed_refinement_analytic_001/verification.json</code> (panel L1 error 0.187 %). Figure 3:
+          <code>_build/fig_validation.py</code>. These run folders are not present locally at HEAD 3f65894, so
+          the image is kept as first generated; the same numbers are in <code>docs/PHYSICS_REVIEW.md</code>
+          and <code>docs/VALIDATION.md</code>.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="droplets">Droplet collection against theory and experiment <span class="level intermediate">Intermediate</span></h2>
-      <p>Droplet collection is the one part of the chain that can be compared with experiment in isolation,
-        because collection on a cylinder has been measured with dye-tracer methods and computed in classic
-        NACA reports.</p>
+      <p>Droplet collection is the one link in the chain that can be compared with experiment on its own.
+        Collection on a cylinder has been measured with dye tracers and computed in classic NACA
+        reports.</p>
 
       <h3>Theory: NACA Report 1215</h3>
-      <p>NACA Report 1215 tabulates total collection efficiency E of cylinders as a function of the inertia
-        parameter K and the parameter φ. The solver's trajectories (potential flow, Schiller-Naumann drag)
-        reproduce K = 1 within 0.9 %, but fall 6.5 % short at K = 4 and 2.3 % at K = 16
-        (<code>docs/VALIDATION.md</code>, "Cylinder theoretical comparison"). An independent integrator
-        (DOP853, exact circle, separately written drag) agrees with the production code to 8.1 × 10⁻⁶, so the
-        gap is not a polygon or time-step error. Replacing the drag law by the historical sphere-drag table
-        (NACA TN 1397) the report cites does not close it either: E = 0.565 at K = 4, against 0.616 in the
-        report. The tabulated-drag values lie close to the older Langmuir column printed in the same table at K = 4
-        and 16; the project notes that this agreement "does not validate the NACA comparison".</p>
+      <p>NACA Report 1215 tabulates the total collection efficiency E of cylinders. E is the fraction of the
+        water in the cylinder's frontal area that actually hits it. It depends on the inertia parameter K,
+        which measures how strongly a droplet resists turning with the air, and on a second parameter φ.</p>
+      <p>The solver's droplet paths use potential flow and the Schiller-Naumann drag law. They reproduce
+        K = 1 within 0.9 %, but fall 6.5 % short at K = 4 and 2.3 % short at K = 16. An independent
+        integrator, with an exact circle and separately written drag, agrees with the solver to
+        8.1 × 10⁻⁶. So the gap is not a polygon or time-step error.</p>
+      <p>The report cites a historical sphere-drag table. Using that table in the solver does not close the gap
+        either: E = 0.565 at K = 4, against 0.616 in the report. With the table, the solver's values lie
+        close to Langmuir's older values, printed in the same table at K = 4 and 16. The project notes that
+        this agreement does not validate the comparison.</p>
 
       <figure>
         <div class="frame"><img src="figures/validation_naca1215.png" alt="Grouped bars of collection efficiency at K 1, 4 and 16 for NACA 1215, Langmuir, the solver and the solver with tabulated drag"></div>
-        <figcaption><b>Figure 4.</b> Theory against theory at φ = 1000. Percentages are solver minus NACA 1215,
-          relative. <b>(1)</b> The 6.5 % K = 4 deficit survives every numerical check and the drag-table
-          change. The project records it as unresolved and assigns no pass
-          (<code>runs/naca1215_tabulated_drag_001/study.json</code>; data
-          <code>data/naca1215_langmuir_comparison.csv</code>).</figcaption>
+        <figcaption><b>Figure 4.</b> Total collection efficiency of a cylinder at φ = 1000, theory against
+          theory.</figcaption>
       </figure>
+      <p>The percentages in Figure 4 are the solver's relative difference from NACA 1215. The K = 4 deficit
+        (call-out 1) survives every numerical check and the change of drag table. The project records it as
+        unresolved and assigns no pass.</p>
 
       <h3>Experiment: NASA CR-4257 cylinder</h3>
-      <p>NASA CR-4257 Figure 6.6(a) gives a measured local collection efficiency β around a 0.1016 m cylinder
-        at 80.25 m/s with a 20.4 µm median volumetric diameter, represented by seven mass-weighted bins. The
-        targeted package (<code>docs/CYLINDER_TARGETED_RETURN.md</code>) refined seeds locally, globally and
-        in trajectory step over five stages up to 156,440 seeds. Every predeclared numerical gate passed
-        (mixture changes below 1 %, every bin below 2 %; the largest change was 0.06 %). The comparison with
-        the measured curve is what remains:</p>
+      <p>NASA report CR-4257 gives a measured local collection efficiency β around a 0.1016 m cylinder at
+        80.25 m/s. β is the local version of E: the water flux that hits one point of the wall, divided by
+        the flux in the free stream. The droplets have a median volumetric diameter (MVD) of 20.4 µm. The
+        solver represents the spread of sizes by seven bins, weighted by mass.</p>
+      <p>A targeted study first removed the numerical error. It refined the seeds, locally and globally, and
+        the trajectory step, over five stages up to 156,440 seeds. Every numerical gate declared before the
+        run passed: mixture changes stayed below 1 % and every bin below 2 %. The largest change was 0.06 %.
+        What remains is the comparison with the measured curve.</p>
 
       <figure>
         <div class="frame"><img src="figures/validation_cylinder.png" alt="Measured and computed local collection efficiency around a cylinder"></div>
-        <figcaption><b>Figure 5.</b> Computed β (stage 5) against the digitized measurement. Total E = 0.3588,
-          RMSE 0.048, largest pointwise difference 0.126 (<code>runs/cylinder_targeted_return_001/report.json</code>).
-          <b>(1)</b> The measured peak sits off the stagnation line and the curve is asymmetric.
-          <b>(2)</b> The model is symmetric by construction. <b>(3)</b> The biggest gap is on the left flank.
-          The comparison uses incompressible potential flow at Mach 0.24 (the original report used
-          compressible flow), no boundary layer, and no recovered measurement uncertainty; digitization bounds
-          are not measurement uncertainty. Hence <code>"experimental_validation_pass": false</code>.</figcaption>
+        <figcaption><b>Figure 5.</b> Computed and measured local collection efficiency around the
+          cylinder.</figcaption>
       </figure>
+      <p>Start with the shapes in Figure 5. The measured peak sits off the stagnation line, and the curve is
+        lopsided (1). The model is symmetric by construction (2). The largest gap is on the left flank (3).
+        Overall, the computed E is 0.3588. The root-mean-square difference is 0.048, and the largest pointwise
+        difference 0.126.</p>
+      <p>Several things limit this comparison. It uses incompressible potential flow at Mach 0.24, while the
+        original report used compressible flow. It has no boundary layer. And the measurement uncertainty was
+        never recovered: the bounds from digitizing the plot are not a measurement uncertainty.</p>
       <div class="callout why"><div class="callout-title">Why no pass is declared</div>
-        <p>A pass needs a criterion, and a fair criterion needs the measurement uncertainty. Without it any
-          threshold would be chosen after seeing the result. The project's rule
-          (<code>docs/PHYSICS_REVIEW.md</code>, "Working rules") is to record failed comparisons and never
-          choose corrections "solely to reduce benchmark error".</p></div>
+        <p>A pass needs a criterion, and a fair criterion needs the measurement uncertainty. Without it, any
+          threshold would be chosen after seeing the result. The project's rule is to record failed
+          comparisons, and never to choose a correction only because it reduces a benchmark error.</p></div>
+
+      <details class="history"><summary>Evidence: the droplet comparisons</summary>
+        <p>NACA 1215: <code>docs/VALIDATION.md</code>, sections "Cylinder theoretical comparison" and
+          "Historical drag-table sensitivity"; the independent integrator is DOP853; the drag table is from
+          NACA TN 1397; <code>runs/naca1215_tabulated_drag_001/study.json</code>; data
+          <code>data/naca1215_langmuir_comparison.csv</code>. Cylinder: NASA CR-4257 Figure 6.6(a);
+          <code>docs/CYLINDER_TARGETED_RETURN.md</code>; <code>runs/cylinder_targeted_return_001/report.json</code>
+          (stage 5, RMSE 0.0476), which records <code>"experimental_validation_pass": false</code>. The rule
+          against tuning to benchmarks is in <code>docs/PHYSICS_REVIEW.md</code>, "Working rules".
+          Figures 4 and 5: <code>_build/fig_validation.py</code>. The cylinder run folder is not present
+          locally at HEAD; the numbers are in <code>docs/VALIDATION.md</code> and
+          <code>docs/CYLINDER_TARGETED_RETURN.md</code> (RMSE 0.0476173).</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="george">Sensitivity studies on George-2 <span class="level intermediate">Intermediate</span></h2>
-      <p>George-2 is a 0.30 m airfoil test case used for early rime runs. Its studies do not compare with
-        experiment; they measure how much a result moves when a numerical or modelling choice moves. Three are
-        worth knowing.</p>
+      <p>How much does a result move when a numerical or modelling choice moves? George-2 is a 0.30 m airfoil
+        case used for the early rime runs. Its studies do not compare with experiment; they measure that
+        sensitivity. Three are worth knowing.</p>
       <ul>
-        <li><b>Upstream inlet.</b> The original droplet inlet at x = -0.8 m was too narrow and lost captures
-          outside its lower edge. Widening it at the same seed spacing recovered 3,732 impacts, 41.09 % of the
-          corrected captured mass. Against the x = -0.4 m baseline the panel mass and impact-energy
-          distributions then differ by 0.848 % and 0.851 % (L1)
-          (<code>runs/george_upstream_wide_return_001/INTERPRETATION.md</code>). Lesson: check that no
-          droplet hits the wall from the edge of the seeding band. The campaign collection stage applies such
-          a check on every shot (<code>validation.inlet_capture_audit</code> in <code>campaign.run_collection</code>).</li>
-        <li><b>Heat-transfer coefficient (HTC) screen.</b> Scaling the HTC of a saved George snapshot by 0.25 to
-          2 over 0.1 s of exposure (Figure 6).</li>
-        <li><b>Heat-reference audit.</b> The CFD gives a wall heat flux; the icing balance uses
-          \(h\,(T_s - T_\text{rec})\) with a recovery temperature. Reconstructing the flux with the recovery
-          reference changes it by -0.54 % for George and by -13.2 % for a hypothetical RG-15 glaze probe at the
-          melting point (<code>runs/heat_reference_audit_001/report.json</code>). After reviewing SU2's energy
-          equation, the project keeps h and adds recovery heating explicitly
-          (<code>docs/HEAT_TRANSFER_CONTRACT.md</code>); the uniform recovery assumption itself is unvalidated.</li>
+        <li><b>Upstream inlet.</b> The original droplet inlet, 0.8 m upstream, was too narrow. Droplets from
+          just outside its lower edge would also have hit the wall, and were lost. Widening it at the same seed
+          spacing recovered 3,732 impacts, 41.09 % of the corrected captured mass. Against the 0.4 m inlet,
+          the panel mass and impact energy then differ by only 0.848 % and 0.851 %. The lesson: no droplet
+          should hit the wall from the edge of the seeding band. The campaign checks this on every
+          shot.</li>
+        <li><b>Heat-transfer screen.</b> The heat-transfer coefficient (HTC) of a saved George snapshot was
+          scaled by 0.25 to 2, over 0.1 s of exposure (Figure 6).</li>
+        <li><b>Heat-reference audit.</b> The CFD gives a wall heat flux, but the icing balance uses
+          \(h\,(T_s - T_\text{rec})\). Here \(T_\text{rec}\) is the recovery temperature, the temperature an
+          insulated wall would reach in the flow. Rebuilding the flux with this reference changes it by
+          −0.54 % for George. For a hypothetical RG-15 glaze probe at the melting point, it changes by
+          −13.2 %. After reviewing SU2's energy equation, the project keeps h and adds the recovery heating
+          explicitly. The assumption of a uniform recovery temperature is itself unvalidated.</li>
       </ul>
 
       <figure>
         <div class="frame"><img src="figures/validation_george_htc.png" alt="Local ice change and maximum surface temperature change against HTC multiplier"></div>
-        <figcaption><b>Figure 6.</b> George-2 HTC screen (<code>runs/george_htc_sensitivity_001/report.json</code>).
-          <b>(1)</b> Even at a quarter of the HTC the local ice changes by only 0.44 %, because <b>(2)</b> the
-          surface simply warms (by up to 12.7 K) while still freezing all the water: no film is retained in
-          any scenario. In this cold, supply-limited regime the ice mass cannot tell a good thermal closure from
-          a bad one. A partially freezing (glaze) experiment is needed to test it
-          (<code>docs/PHYSICS_REVIEW.md</code>, "Priorities").</figcaption>
+        <figcaption><b>Figure 6.</b> George-2 heat-transfer screen: ice change and surface warming against
+          the HTC multiplier.</figcaption>
       </figure>
+      <p>Read the two panels of Figure 6 together. Even at a quarter of the HTC, the local ice changes by only
+        0.44 % (1). The surface simply warms, by up to 12.7 K (2), and still freezes all the water. No film
+        stays liquid in any scenario. In this cold regime the ice is limited by the water supply, so the ice
+        mass cannot tell a good thermal model from a bad one. Testing the thermal model needs a partly
+        freezing (glaze) experiment.</p>
+
+      <details class="history"><summary>Evidence: the George-2 studies</summary>
+        <p>Inlet: <code>runs/george_upstream_wide_return_001/INTERPRETATION.md</code> (L1 differences); the
+          per-shot check is <code>validation.inlet_capture_audit</code>, called in
+          <code>campaign.run_collection</code>. HTC screen: <code>runs/george_htc_sensitivity_001/report.json</code>;
+          the need for a glaze test is in <code>docs/PHYSICS_REVIEW.md</code>, "Priorities". Heat reference:
+          <code>runs/heat_reference_audit_001/report.json</code> and <code>docs/HEAT_TRANSFER_CONTRACT.md</code>.
+          These run folders are not present locally at HEAD; the numbers are in <code>docs/PHYSICS_REVIEW.md</code>
+          (41.0877 %, 0.84774 %/0.85084 %, 0.440 %, 12.736 K, −0.5413 %, −13.2152 %).</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="rg15">The RG-15 ice-shape benchmark <span class="level advanced">Advanced</span></h2>
-      <p>The independent target the project has chosen is the second AIAA Ice Prediction Workshop (IPW-2)
-        case set on the RG-15 airfoil: 0.30 m chord, 25 m/s, 4° incidence, 0.52 g/m³, 1,200 s, at three
-        temperatures: 3.1 glaze (-2 °C), 3.2 mixed (-4 °C) and 3.3 rime (-10 °C)
-        (<code>data/rg15_ipw2/conditions.json</code>). The measured outlines are "maximum combined
-        cross-sections" (MCCS): the outermost extent of the ice over several spanwise sections, not a mean
-        section (<code>data/rg15_ipw2/README.md</code>). The conditions file itself is marked
-        <code>"ready_for_validation": false</code> and lists five unresolved items, the first being coordinate
-        registration.</p>
+      <p>Which measurement can test the whole chain, from airflow to ice shape? The project chose the RG-15
+        cases of the second AIAA Ice Prediction Workshop (IPW-2). The RG-15 is an airfoil of 0.30 m chord,
+        tested at 25 m/s and 4° incidence, in 0.52 g/m³ of liquid water, for 1,200 s. Three temperatures give
+        three cases: 3.1 glaze at −2 °C, 3.2 mixed at −4 °C and 3.3 rime at −10 °C.</p>
+      <p>The measured outlines are maximum combined cross-sections (MCCS). Each is the outermost extent of the
+        ice over several spanwise sections, not one typical section. The project's own conditions file marks
+        the data as not yet ready for validation. It lists five unresolved items. The first is registration:
+        where exactly the measured outline sits on the airfoil.</p>
+
+      <h3>Two coordinate frames</h3>
+      <p>Before you overlay two outlines, they must share a coordinate frame. Two frames matter here
+        (Figure 7):</p>
+      <ul>
+        <li><b>The tunnel frame.</b> The flow comes along x, and the airfoil is pitched 4° nose-up. The
+          solver's RG-15 campaigns compute in this frame.</li>
+        <li><b>The airfoil frame.</b> The chord lies along x, and the flow arrives at 4°. The workshop asks
+          for ice cuts in this frame, at zero angle of attack, and the measured outlines are given in it.</li>
+      </ul>
+
+      <figure>
+        <div class="frame diagram-frame">
+        <svg class="diagram" viewBox="0 0 800 270" role="img" aria-label="The same airfoil in the tunnel frame, pitched nose-up with horizontal flow, and in the airfoil frame, with the chord horizontal and the flow inclined; a 4 degree rotation about the leading edge maps one to the other">
+          <defs>
+            <marker id="vf-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+          </defs>
+          <text x="40" y="34" class="d-text" font-weight="700">Tunnel frame: solver</text>
+          <line x1="100" y1="150" x2="370" y2="150" class="d-line" stroke-dasharray="5 4"/>
+          <text x="374" y="154" class="d-muted">x</text>
+          <path transform="translate(100,150) rotate(8)" d="M0 0 C0 -16 30 -24 80 -21 C140 -17 200 -7 250 0 C200 4 140 8 80 10 C30 11 0 9 0 0 Z" class="d-accent"/>
+          <line x1="25" y1="118" x2="85" y2="118" class="d-arrow" marker-end="url(#vf-a)"/>
+          <line x1="25" y1="150" x2="85" y2="150" class="d-arrow" marker-end="url(#vf-a)"/>
+          <line x1="25" y1="182" x2="85" y2="182" class="d-arrow" marker-end="url(#vf-a)"/>
+          <text x="352" y="196" class="d-muted">4°</text>
+
+          <line x1="300" y1="80" x2="470" y2="80" class="d-arrow" marker-end="url(#vf-a)"/>
+          <text x="330" y="70" class="d-text">rotate +4°</text>
+
+          <text x="460" y="34" class="d-text" font-weight="700">Airfoil frame: measurement</text>
+          <line x1="520" y1="150" x2="790" y2="150" class="d-line" stroke-dasharray="5 4"/>
+          <path transform="translate(520,150)" d="M0 0 C0 -16 30 -24 80 -21 C140 -17 200 -7 250 0 C200 4 140 8 80 10 C30 11 0 9 0 0 Z" class="d-accent"/>
+          <line x1="440" y1="126" x2="500" y2="118" class="d-arrow" marker-end="url(#vf-a)"/>
+          <line x1="440" y1="158" x2="500" y2="150" class="d-arrow" marker-end="url(#vf-a)"/>
+          <line x1="440" y1="190" x2="500" y2="182" class="d-arrow" marker-end="url(#vf-a)"/>
+          <text x="452" y="214" class="d-muted">4°</text>
+
+          <text x="40" y="258" class="d-muted">Angles drawn twice their size.</text>
+        </svg></div>
+        <figcaption><b>Figure 7.</b> One airfoil in two frames: the solver pitches the airfoil, the
+          measurement tilts the flow.</figcaption>
+      </figure>
+
+      <p>To go from the tunnel frame to the airfoil frame, you rotate by 4° about the leading edge. Near the
+        nose this barely moves the ice. Further back it matters. A point 35 mm behind the nose moves by about
+        2.4 mm (35 mm × sin 4°), mostly up or down. That is comparable to the thickness of the measured ice
+        there.</p>
 
       <h3>Predicted outlines, shot by shot</h3>
+      <p>Figures 8 and 9 put the predicted ice after each shot on top of the measured outline at 1,200 s,
+        all in the airfoil frame. Each case shows its most advanced returned run. A shot is one cycle of
+        airflow, droplets, ice growth and mesh update (<a href="campaign.html">Step 11</a>). Look first at how
+        far forward each outline reaches.</p>
       <figure>
-        <div class="frame"><img src="figures/validation_outlines_glaze.png" alt="Leading-edge zoom of predicted ice outlines after each shot and the measured outline for cases 3.1 and 3.2"></div>
-        <figcaption><b>Figure 7.</b> Leading-edge zoom, tunnel frame, millimetres. Grey: clean airfoil; blue,
-          light to dark: the iced wall after each shot (<code>shot_NN/ice/surface.csv</code> of runs glz81_31
-          and glz81_32); red dashed: measured MCCS v3 at 1,200 s (<code>mccs_31.csv</code>,
-          <code>mccs_32.csv</code>). <b>(1)</b> Case 3.1 at 1,200 s: the most upstream point is at -5.35 mm.
-          <b>(2)</b> Case 3.2's last completed shot is at 830 s, not 1,200 s, so its outline must not be read
-          as the final prediction. <b>(3)</b> The measured 3.2 ice reaches -12.3 mm. <b>(4)</b> The measured
-          3.1 outline has a large upper horn that the prediction does not form.</figcaption>
+        <div class="frame"><img src="figures/validation_outlines_glaze.png" alt="Leading-edge zoom in the airfoil frame of predicted ice outlines after each shot and the measured outline for cases 3.1 and 3.2"></div>
+        <figcaption><b>Figure 8.</b> Predicted ice after each shot against the measured outline, glaze case
+          3.1 and mixed case 3.2.</figcaption>
       </figure>
+      <p>Both runs in Figure 8 grew ice for the full 1,200 s, but neither finished its campaign. In both, the
+        mesh update after the last ice stage failed. Their final outlines are the ice at 1,200 s, not the
+        result of a completed run. Case 3.1 reaches −5.4 mm (1), against −9.35 mm measured. Case 3.2 reaches
+        −9.2 mm (2), against −12.3 mm measured (3). The measured 3.1 outline also has a large upper horn that
+        the prediction does not form (4). That horn is in the measurement itself, so the choice of frame does
+        not explain it.</p>
       <figure>
-        <div class="frame"><img src="figures/validation_outline_rime.png" alt="Leading-edge zoom of predicted rime ice outlines per shot and the measured outline for case 3.3"></div>
-        <figcaption><b>Figure 8.</b> The same view for the rime case (run <code>ms_rg15c</code>, shots 1-6 to
-          1,030 s; measured outline <code>data/rg15_ipw2/processed/rime_open_x35mm.csv</code>).
-          <b>(1)</b> The predicted ice at 1,030 s reaches -8.3 mm. <b>(2)</b> The measured 1,200 s outline
-          reaches -13.4 mm. Shot 7 (1,030-1,200 s) was never run, so 170 s of growth is missing from the
-          prediction.</figcaption>
+        <div class="frame"><img src="figures/validation_outline_rime.png" alt="Leading-edge zoom in the airfoil frame of predicted rime ice outlines per shot and the measured outline for case 3.3"></div>
+        <figcaption><b>Figure 9.</b> The same view for rime case 3.3, from its first complete
+          campaign.</figcaption>
       </figure>
+      <p>RG-15 rime campaigns run on the solver's glaze path (<a href="glaze.html">Step 10</a>), which also
+        handles dry rime growth. The run in Figure 9 fixed the ice density at 917 kg/m³. It completed all
+        seven shots to 1,200 s in about 19 hours. Every numerical criterion of its plan that does not need a
+        paired run passed. Mass and energy closed, the meshes stayed valid, and every CFD solution met its
+        acceptance gates. This is integration evidence: the coupled solver can carry a full campaign. It is
+        not validation.</p>
+      <p>The shape is described, not judged. The predicted ice reaches −9.9 mm (1), against −13.4 mm
+        measured (2). It forms two lobes with a hollow nose between them, while the measurement is a single
+        rounded spearhead. The cause of the missing ice is open: the solver may collect too little water, or
+        the measured ice may be less dense than reported. A paired run with a model of accretion density has
+        not returned yet.</p>
 
-      <p>Only case 3.1 has a predicted outline at the measured exposure time. Using the package's own frozen
-        metric code (<code>compare()</code> in the package's <code>run.py</code>, upstream of x = 35 mm) on
-        that outline gives, descriptively: symmetric RMS distance 3.40 mm, 95th percentile 6.13 mm, forward
-        extent 5.35 mm against 9.35 mm measured, and ice area 122.7 mm² against 351.1 mm² measured. The
-        measured references reproduce those written into the package plan (3.1: area 351 mm², forward extent
-        9.4 mm), which checks the computation. <b>These numbers were computed for this guide; they are not a
-        returned result, and no verdict is attached.</b> The run did not complete (its final adaptation
-        failed), so the plan's predeclared shape hypothesis H2 does not apply, and the registration question
-        below is unresolved.</p>
+      <p>The shape metrics of the campaign packages, evaluated in the airfoil frame upstream of x = 35 mm,
+        summarize the three outlines at 1,200 s:</p>
+      <div class="table-wrap"><table>
+        <tr><th>Case</th><th>Most upstream point, predicted / measured</th><th>Ice area, predicted ÷ measured</th><th>RMS distance between outlines</th></tr>
+        <tr><td>3.1 glaze</td><td>−5.4 / −9.35 mm</td><td>0.35</td><td>3.39 mm</td></tr>
+        <tr><td>3.2 mixed</td><td>−9.2 / −12.3 mm</td><td>0.47</td><td>2.16 mm</td></tr>
+        <tr><td>3.3 rime</td><td>−9.9 / −13.4 mm</td><td>0.62</td><td>1.64 mm</td></tr>
+      </table></div>
+      <p>In every case the prediction holds less ice than the measurement: from about a third to about two
+        thirds of its area. The 3.3 values are the run's own comparison, corrected for the frame. The 3.1 and
+        3.2 values were computed for this guide from runs that did not complete. None carries a verdict,
+        because the outlines have no stated uncertainty.</p>
+
+      <details class="history"><summary>Evidence: runs, data and metrics behind Figures 8 and 9</summary>
+        <p>Case 3.1: run glz81_31 (package v8.1), ice stage to 1,200 s, last mesh adaptation failed
+          (<code>docs/NIBI_RETURN_2026-11-16.md</code>). Case 3.2: run glz85_32 (package v8.5), all seven ice
+          stages to 1,200 s, then the 1,200 s shot-end adaptation was refused (corner sine 0.093 &lt; 0.10);
+          the defect, a 14 µm panel, is fixed in the code (GLAZE_ROBUSTNESS.md, R48;
+          <code>docs/NIBI_RETURN_2026-11-19_GLAZE.md</code>). Its partner run glz85_31 has not returned, and
+          no later 3.1/3.2 package is prepared. Case 3.3: run rgd4_ice917, package
+          <code>rg15_rime_glaze_nibi_20261128</code>, code 7268906, one Nibi job of about 19 h
+          (<code>docs/NIBI_RETURN_2026-11-29_RG15_ICE917.md</code>). Passed: H1, H2, H6, H7, H8, M1-M3 and Q1
+          for this arm; H3, H4, Q2 and Q3 need the density arm, rgd4_density, which was still running at HEAD
+          3f65894. The return's mass budget: 196 g/m of collected water and 8 g/m of frost make 204 g/m of
+          ice; the measured area at the reported 859 kg/m³ implies 252 g/m upstream of x = 35 mm alone. Its
+          <code>comparison.json</code> marks the result inconclusive for quantitative validation.</p>
+        <p>Data: each shot's <code>shot_NN/ice/surface.csv</code> (glz81_31 from its failure archive;
+          <code>runs/nibi/glz85_32/package/results_32</code>; <code>runs/nibi/rgd4_ice917/results_ice917</code>),
+          rotated with <code>to_airfoil()</code>; measured MCCS v3 in <code>mccs_31.csv</code>,
+          <code>mccs_32.csv</code> and <code>data/rg15_ipw2/processed/rime_open_x35mm.csv</code> (byte-identical
+          to the packages' <code>mccs_33.csv</code>). Metrics from the corrected
+          <code>outline_metrics()</code> of <code>tools/rg15_rime_glaze_runner.py</code>: 3.1 p95 6.13 mm, ice
+          area 121.5 against 348.0 mm²; 3.2 p95 3.94 mm, 172.5 against 363.9 mm²; 3.3 p95 3.59 mm, 181.5
+          against 293.7 mm², which reproduces <code>runs/rgd4_analysis/fig/comparison_airfoil_frame_ice917.json</code>.
+          Script <code>_build/fig_validation.py</code>, parts <code>outlines</code> and <code>metrics</code>.</p>
+      </details>
+
+      <h3>The frame error, found and corrected</h3>
+      <p>The campaign packages for all three cases compared outlines in mixed frames. The predicted outline
+        stayed in the tunnel frame, the measured one in the airfoil frame, and neither was rotated. The error
+        came from a wrong note in the package builder, which described the measured outlines as being in the
+        tunnel frame. The corrected comparison rotates the prediction and the clean
+        airfoil by 4° before it measures anything.</p>
+      <p>Three pieces of evidence settle which frame the measurement uses:</p>
+      <ul>
+        <li>The workshop's submission rules ask for ice cuts at zero angle of attack.</li>
+        <li>The physics agrees. Read in the airfoil frame, the measurement has thick ice on the pressure side
+          (the lower surface, which faces the flow) and little on the suction side, 15-35 mm back. That
+          matches the droplets: on the clean airfoil they reach the pressure side that far back, but stop
+          about 15 mm from the stagnation point on the suction side. Read in the tunnel frame, the outline
+          would carry about 2 mm of ice on the suction side, where no droplets arrive.</li>
+        <li>An earlier comparison in the project, against a workshop participant's prediction, rotated the
+          prediction by 4°.</li>
+      </ul>
+      <p>The frozen packages and their returned results are kept as they were. The frame enters only the
+        outline comparison, so the physics and every numerical criterion of the runs are unaffected. Of the
+        returned campaigns, only the complete 3.3 run reached its comparison. In the airfoil frame its RMS
+        distance is 1.64 mm, against 1.78 mm as packaged, and its area ratio 0.618 against 0.613. The bigger
+        difference is where the misfit lies. In the packaged comparison the prediction seemed to miss an upper
+        horn. That was an artefact of the frame: the missing ice is on the pressure side and at the nose.</p>
+
+      <details class="history"><summary>Evidence: the frame correction</summary>
+        <p>Source: <code>docs/RG15_FRAME_CORRECTION.md</code> (2026-11-29), the frame note at the top of
+          <code>VALIDATION_RUN_PLAN.txt</code> and the note in <code>docs/RG15_REGISTRATION_AUDIT.md</code>;
+          commits b42aa02, 7c5b720, a6d364d and 374b76c. The campaign mesh is the workshop DAT rotated −4°
+          about the origin (<code>data/rg15_ipw2/processed/baseline_audit.json</code>, mesh rotation 4.0°); the
+          outline preparation applies no rotation (<code>preparation.json</code>). The wrong claim was in the
+          docstring of <code>tools/prepare_rg15_glaze_package.py</code>. Affected frozen packages: cases 3.1/3.2
+          <code>rg15_glaze_ipw2_v8_20261114</code> to <code>v85_20261118</code> (six packages); case 3.3
+          <code>rg15_rime_glaze_nibi_20261120</code> to <code>20261128</code> (six packages). Affected returned
+          comparison: <code>runs/nibi/rgd4_ice917/results_ice917/comparison.json</code> only; the corrected
+          values are in <code>runs/rgd4_analysis/fig/comparison_airfoil_frame_ice917.json</code>. The
+          rime-path package of 2026-11-14 has no comparison code; any shape report for it must use the
+          airfoil frame. The seven-shot NTNU comparison rotated its prediction +4°. Code:
+          <code>to_airfoil()</code> and <code>outline_metrics()</code> in
+          <code>tools/rg15_rime_glaze_runner.py</code>; test <code>tests/test_rg15_outline_frame.py</code>.
+          The 3.1/3.2 runner has no tracked source, so a new 3.1/3.2 package must take
+          <code>outline_metrics()</code> from the 3.3 runner.</p>
+      </details>
 
       <h3>The registration caveat</h3>
-      <p>To compare a predicted outline with a measured one you must know where the measured outline sits
-        relative to the airfoil: its units, origin and angle. The CSV files carry no such metadata. The project
-        reads them as millimetres from the source paper's figure axes and applies no shift or rotation
-        (<code>data/rg15_ipw2/processed/preparation.json</code>). A consistency check then fails:</p>
+      <p>Fixing the frame does not settle where the measured outline sits. To compare outlines to a fraction
+        of a millimetre, you need the measurement's units, origin and angle relative to the airfoil. The files
+        carry no such metadata. The project reads them as millimetres from the source paper's figure axes,
+        and applies no shift or rotation. A consistency check then leaves a residual (Figure 10).</p>
 
       <figure>
-        <div class="frame"><img src="figures/validation_registration.png" alt="Vertical clearance of measured ice above and below the clean airfoil in two frames, showing negative values in both"></div>
-        <figcaption><b>Figure 9.</b> Vertical clearance of the measured ice surface from the clean airfoil,
-          15-35 mm behind the leading edge (solid: upper surface; dashed: lower). Negative means the measured
-          "ice" lies inside the airfoil, which is impossible. <b>(a)</b> In the nominal airfoil frame used by the
-          registration audit, all three upper surfaces penetrate: -0.438 mm (rime), -0.353 mm (mixed),
-          -0.215 mm (glaze), which reproduces <code>docs/RG15_REGISTRATION_AUDIT.md</code> to the printed
-          digits (<b>1</b>). <b>(b)</b> In the 4° tunnel frame that the glaze and rime campaign packages use
-          (the airfoil rotated by -4°, <code>tools/prepare_rg15_glaze_package.py</code>), the upper surfaces
-          clear the wall, but the lower surfaces now penetrate, by up to 1.07 mm for glaze (<b>2</b>).
-          Panel (b) is an extra check computed for this guide, not part of the recorded audit.</figcaption>
+        <div class="frame"><img src="figures/validation_registration.png" alt="Vertical clearance of measured ice above and below the clean airfoil in the airfoil frame and in the tunnel frame"></div>
+        <figcaption><b>Figure 10.</b> Vertical clearance of the measured ice from the clean airfoil, in the
+          correct frame and in the wrong one.</figcaption>
       </figure>
-
-      <p>Neither frame makes the measured outlines consistent with the clean airfoil, so the registration is
-        genuinely unknown, not just unrecorded. The audit also found that the experimental files were revised
-        between v2 and v3 in a way that is not a rigid shift, and that a newer dataset uses a different clean
-        contour that would remove most of the rime overlap. Its conclusion: "registration and geometry
-        definition remain unresolved; do not infer a unique whole-outline shift or calibrate against CFD".</p>
+      <p>Figure 10 looks at the region 15-35 mm behind the leading edge. Solid lines are upper surfaces and
+        dashed lines lower surfaces. Below zero, the measured ice surface lies inside the airfoil, which is
+        impossible. In the correct airfoil frame, panel (a), the lower surfaces are well clear. But all three
+        upper surfaces dip inside the airfoil aft of about x = 24 mm (1). The deepest points are 0.44 mm for
+        rime, 0.35 mm for mixed and 0.21 mm for glaze. This residual is real and not explained.</p>
+      <p>Panel (b) shows the frame error. In the tunnel frame, the upper surfaces clear the wall but the lower
+        surfaces penetrate instead, by up to 1.07 mm for glaze (2). That penetration is an artefact of the
+        wrong frame, and the rotation removes it.</p>
+      <p>Three findings bound the remaining residual without resolving it:</p>
+      <ul>
+        <li>The workshop published two releases of the same measurement. The earlier one has almost no
+          penetration: none for rime, and under 0.04 mm for the other cases. The later one, which the packages
+          use, differs from it by up to about 1 mm aft of the nose, and not by a rigid shift. The workshop
+          gives no reason for the revision, so the reference itself carries about 1 mm of uncertainty
+          there.</li>
+        <li>A clean RG-15 contour from a later dataset cuts the rime penetration from 0.44 mm to 0.09 mm,
+          without moving the ice. It is not established as the shape of the test article.</li>
+        <li>That uncertainty matters for scores. Against the earlier release, the complete 3.3 prediction
+          gets an RMS distance of 2.08 mm instead of 1.64 mm.</li>
+      </ul>
+      <p>The registration therefore remains unresolved. Settling it needs a matching clean scan, a documented
+        fitting region on the bare airfoil, or the authors' own transform. Shifting the outline until the
+        penetration disappears, or fitting it to a CFD result, would not supply that evidence.</p>
       <div class="callout limits"><div class="callout-title">Assumptions and limits</div>
         <ul>
-          <li>Near the leading edge a 4° rotation about the origin moves a point 12 mm away by about 0.8 mm
-            (12 mm × sin 4°); a translation offset is not excluded either. Until registration is settled, any
-            sub-millimetre agreement or disagreement means nothing, and even millimetre-scale differences have
-            no stated uncertainty.</li>
-          <li>The MCCS is an envelope over span; a 2-D prediction is one section. The envelope is larger by
-            construction.</li>
+          <li>The 4° rotation is known and applied. A translation of the outline, and the difference between
+            the two releases, are not excluded. Until they are settled, sub-millimetre agreement or
+            disagreement means nothing, and even millimetre differences have no stated uncertainty.</li>
+          <li>The MCCS is an envelope over the span, while a 2-D prediction is one section. The envelope is
+            larger by construction.</li>
           <li>Ice mass is almost the same in all three cases (<a href="campaign.html#timeline">Step 11</a>,
             Figure 3), so the differences that matter are in shape and in where the water freezes.</li>
         </ul></div>
 
+      <details class="history"><summary>Evidence: the registration audit</summary>
+        <p>Source: <code>docs/RG15_REGISTRATION_AUDIT.md</code> (2026-11-09; <code>python -m
+          tools.audit_rg15_registration</code>). Minimum upper clearances over x = 15-35 mm: v3 (September
+          2023) −0.4376 mm rime, −0.3525 mm mixed, −0.2149 mm glaze; v2 (May 2023) +0.1110, −0.0361 and
+          −0.0171 mm. The newer clean contour is <code>CleanAirfoils/RG-15.csv</code> of the Lindner and Hann
+          dataset (rime overlap 0.0924 mm). The audit concludes that registration and geometry definition
+          remain unresolved, and warns against inferring a whole-outline shift or calibrating against CFD. In
+          the airfoil frame, 130 of the 1,602 points of the v3 rime outline lie inside the clean section; the
+          v2 score of the 3.3 campaign is RMS 2.08 mm, p95 4.02 mm, area ratio 0.523
+          (<code>docs/NIBI_RETURN_2026-11-29_RG15_ICE917.md</code>, section 3). Figure 10, panel (a),
+          reproduces the audit's minima to the printed digits; panel (b) places the same outlines on the
+          campaign's clean wall (script part <code>registration</code>).</p>
+      </details>
+
+      <h3>A second rime shape: the NACA 23012</h3>
+      <p>The first Ice Prediction Workshop (IPW-1) supplies another rime case, case 241, on an 18-inch NACA
+        23012 airfoil. Here the solver grew ice for the full 300 s spray in one step, on one clean airflow
+        solution. Doubling the droplet sampling changed the captured mass by 0.03 % and moved the contour by
+        at most 0.13 mm. Against the workshop's measured section, the nose ice area is 9.4 % low and the
+        upstream advance 12 % low. The RMS distance between the contours is 0.61 mm. Every criterion declared
+        before the run was met.</p>
+      <p>The project labels this a diagnostic shape agreement, not validation, for three reasons. The ice
+        never changed the airflow it grew in. That clean airflow fails one of its own checks: at the upper
+        nose, its pressure differs from the workshop's pressure data by more than the planned limit. And the
+        droplet paths include gravity in the section plane, although in the tunnel it acted along the span;
+        the drift this causes is at most about 0.5 mm.</p>
+
+      <details class="history"><summary>Evidence: IPW-1 case 241</summary>
+        <p>Sources: <code>docs/IPW1_CASE241_ICING_RETURN_20261117.md</code> (captured-mass change 0.0251 %,
+          contour movement 0.126 mm, nose area 378.6 against 418.1 mm², advance 9.54 against 10.87 mm, RMS
+          0.611 mm; limits 2 %, 1 mm, ±25 %, ±25 % and 2.5 mm), <code>docs/IPW1_CASE241_CFD_RETURN_20261117.md</code>
+          (CFD stopped at the 41,000-iteration cap on an SST omega plateau at the blunt trailing edge; clean
+          C<sub>p</sub> RMS 0.116 passes, maximum error 0.509 against 0.35 at x/c = 0.01 fails), and the
+          case 121 entry of <code>docs/PHYSICS_REVIEW.md</code> ("Open, not changed: case 241": in-plane
+          gravity, free-fall bound about 0.5 mm; correct before any rerun). Return in
+          <code>runs/nibi/ipw1_241_ice/</code>.</p>
+      </details>
+
       <!-- ============================================================ -->
       <h2 id="plans">Prospective test plans <span class="level advanced">Advanced</span></h2>
-      <p>Every expensive run is planned before it starts. <code>VALIDATION_RUN_PLAN.txt</code> at the project
-        root lists the user-run tests in execution order, and each frozen package carries its own
-        <code>EXPERIMENT_PLAN.txt</code> whose hash is in the package manifest. A plan entry must state the
-        scientific question, the hypothesis, what is held fixed and what is varied, the measurable outcomes,
-        numerical criteria <em>written down before the run</em> with their rationale, how pass, fail and
-        inconclusive will be read, the runtime, the files to return, the prerequisites and the stopping rules
-        (<code>AGENTS.md</code>). Criteria are never invented after a result is seen.</p>
-      <p>Here is the real entry for the next rime run, ms_rg15d (trimmed):</p>
-<pre><code class="language-text">READY 2026-11-17 — RG-15 case 3.3 rime campaign, version d (ms_rg15d)
-QUESTION AND COMPARISON
-Can the solid cavity fix carry the RG-15 rime campaign through the shot-6
-adaptation at 1,030 s, start shot 7 from a conforming fluid/solid pair, and
-complete all seven shots to 1,200 s with the existing numerical gates?
-CONTROLS AND VARIATION
-- Every solver input and the runner are byte-identical to the c package
-  rg15_multishot_nibi_20261114. Code revision is the varied factor.
-HYPOTHESES AND MEASURES
-- H1, completion: all seven shots seal, results/summary.json ends at 1,200 s, ...
-- H2, targeted regression: shot_06/adapt seals, the solid boundary covers
-  every refined panel, and the maximum eligible wall-panel length after
-  refinement divided by target is &lt;= 2.5 (the configured hard limit). ...
-- M2: minimum scaled Jacobian &gt;= 0.10 ...
-- H4, descriptive: cumulative ice remains within 3% of ms_rg15 at 30, 230,
-  430 and 630 s (0.00489443, 0.0371816, 0.069175 and 0.100779 kg/m). ...
+      <p>How do you keep a benchmark honest? Every expensive run is planned before it starts. A project-level
+        plan lists the user-run tests in execution order. Each frozen package carries its own experiment
+        plan, whose hash is in the package manifest. A plan entry must state:</p>
+      <ul>
+        <li>the scientific question and the hypothesis;</li>
+        <li>what is held fixed and what is varied;</li>
+        <li>the measurable outcomes, with numerical criteria written down before the run and their
+          rationale;</li>
+        <li>how a pass, a fail and an inconclusive result will be read;</li>
+        <li>the runtime, the prerequisites, the files to return and the rules for stopping.</li>
+      </ul>
+      <p>Criteria are never invented after a result is seen. Here is the entry for the current RG-15 3.3
+        package, the one behind Figure 9 (trimmed):</p>
+<pre><code class="language-text">READY 2026-11-28 - RG-15 case 3.3 density pair on code 7268906 (R52), rg15_rime_glaze_nibi_20261128
+...
+QUESTIONS AND THE DECISIONS THEY INFORM
+Q1 (each): does the rime campaign complete to 1,200 s on the glaze path? Decides whether the merged
+    path replaces the rime path and whether the density model is robust enough for production.
+Q2 (pair): how much does the density model move the outline against the MCCS rime outline, with the
+    collected mass held close? Decides whether accretion_density becomes the default for RG-15 and is
+    proposed for the glaze cases (3.1/3.2), or stays an option.
+...
+- H1, completion (each): all seven shots seal; results_&lt;key&gt;/summary.json ends at 1,200 s; every
+  built-in conservation, thermal, HTC, inlet and CFD gate holds; cumulative glaze mass residual &lt;= 1e-8
+  kg/m and energy residual &lt;= 0.01 J/m. ...
+- H6, column ice (each): thickest row &lt;= 50 um equivalent thickness at every shot end ...
+- M1: zero invalid cells ... M2: minimum scaled Jacobian &gt;= 0.10. M3: max y+ &lt;= 13 on each accepted CFD mesh.
+...
 INTERPRETATION
-- Pass if H1, H2 and M1-M3 pass. H0/H4 deviations trigger review of the
-  returned loads, collection and adaptation records, without changing gates.
-- A node, filesystem or allocation failure, repeated MPI launch fault or
-  exhausted walltime chain without a numerical fault is inconclusive.
-STOP AND RETURN
-- Stop on a failed pilot, a FAILED or STOPPED marker, a numerical gate
-  failure, or a shot past 300,000 iterations without CFD acceptance.</code></pre>
-      <div class="code-src">VALIDATION_RUN_PLAN.txt, entry "READY 2026-11-17 — RG-15 case 3.3 rime campaign, version d"</div>
-      <p>Notice what this plan tests: completion and a specific code fix, not agreement with the
-        experiment. That is honest about what the run can decide. The glaze package plans add a shape
-        question (Q2) with screening bands, and say explicitly that "the outlines carry no quantified
-        registration or measurement uncertainty, so these screening bands are not a validation acceptance".
-        The v8.1 return shows the discipline at work: hypothesis H6 failed "as written" in both cases, was
-        diagnosed as a poorly chosen criterion, and was restated for the <em>next</em> package only; "The v8.1
-        verdict is unchanged" (<code>docs/PHYSICS_REVIEW.md</code>, 2026-11-16).</p>
+- Q1 pass for a campaign if H1, H2, H6, H7, H8 and M1-M3 pass (M4-M6 descriptive). ...
+- Q2: accretion_density becomes the default for RG-15 packages, and is proposed for the glaze cases, if
+  both campaigns pass Q1 and the density campaign's MCCS rms and p95 are each no more than 0.1 mm worse
+  than the 917 campaign's (0.1 mm: twice the 50 um merge floor). ...
+- Inconclusive: node, filesystem or allocation failure (including a quota or a bus error), repeated MPI
+  launch faults, or an exhausted walltime chain without a numerical fault. ...</code></pre>
+      <div class="code-src">VALIDATION_RUN_PLAN.txt, entry "READY 2026-11-28 - RG-15 case 3.3 density pair" (trimmed)</div>
+      <p>Notice what this plan asks. The first question is whether the campaign completes. The second
+        compares two density models with each other, using the measured outline only as a common reference.
+        Neither is a validation test, and the plan states its decisions in those terms. The 917 kg/m³
+        campaign has answered the first question with a pass. The second waits for the paired run, and it is
+        scored in the airfoil frame.</p>
+      <p>The glaze plans for cases 3.1 and 3.2 add a shape question with screening bands. They say plainly
+        that, without a quantified registration or measurement uncertainty, those bands are not a validation
+        acceptance. One glaze return also shows how a failed criterion is handled. A limit on the share of ice
+        left in the columns failed, as written, in both cases. The analysis found the limit poorly chosen, so
+        the project restated it for the next package only and left the verdict on the returned runs
+        unchanged.</p>
+
+      <details class="history"><summary>Evidence: the planning rules and the restated criterion</summary>
+        <p>The plan is <code>VALIDATION_RUN_PLAN.txt</code> at the project root; each package carries an
+          <code>EXPERIMENT_PLAN.txt</code>. The required contents are set in <code>AGENTS.md</code>. The 3.3
+          plan's frame decision: the frame error was found after rgd4_ice917 returned and before the pair was
+          compared, and the user decided to score Q2 in the airfoil frame with the packaged values reported
+          beside it (<code>docs/RG15_FRAME_CORRECTION.md</code>). The glaze plans' shape question is Q2. The
+          restated criterion is H6 of package v8.1, which failed in both returned cases; the review entry of
+          2026-11-16 in <code>docs/PHYSICS_REVIEW.md</code> keeps the v8.1 verdict unchanged (see
+          <a href="glaze.html#promotion">Step 10</a>).</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="status">What is still open <span class="level advanced">Advanced</span></h2>
-      <p>The physics review keeps a priority table of governing-model gaps. Shortened from
-        <code>docs/PHYSICS_REVIEW.md</code>, "Priorities and evidence required":</p>
+      <p>What would it take to climb the ladder? The physics review keeps a priority table of gaps in the
+        governing model. Here is a shortened version:</p>
       <div class="table-wrap"><table>
         <tr><th>Priority</th><th>Issue</th><th>What is still required</th></tr>
         <tr><td>1</td><td>Thermal phase closure</td><td>Glaze path has film enthalpy, crusts, melting and
@@ -419,13 +683,14 @@ STOP AND RETURN
           Lewis-one analogy is unvalidated here.</td></tr>
         <tr><td>2</td><td>Film flow limits</td><td>Thin-film assumptions; rivulets; a predictive detachment
           force balance (exits are prescribed or placed at sharp corners).</td></tr>
-        <tr><td>2</td><td>Ice material</td><td>Density, conductivity and roughness are prescribed constants, not
-          predictions.</td></tr>
+        <tr><td>2</td><td>Ice material</td><td>Conductivity and roughness are prescribed constants, not
+          predictions. An opt-in model of accretion density exists, but it is untested against independent
+          data.</td></tr>
         <tr><td>3</td><td>Droplet extensions</td><td>Splash, breakup and large drops; the opt-in LEWICE mass-loss
           correlation is unvalidated here.</td></tr>
       </table></div>
 
-      <p>And the benchmark status, in one table:</p>
+      <p>And here is the status of each benchmark:</p>
       <div class="table-wrap"><table>
         <tr><th>Evidence</th><th>Kind</th><th>Status</th></tr>
         <tr><td>Stefan, film, seed flux</td><td>exact solutions</td><td>verified, first order as designed</td></tr>
@@ -433,17 +698,34 @@ STOP AND RETURN
         <tr><td>NACA 1215</td><td>theory</td><td>-6.5 % at K = 4, unexplained</td></tr>
         <tr><td>NASA CR-4257 cylinder</td><td>experiment</td><td>RMSE 0.048, asymmetric data, no uncertainty: no pass</td></tr>
         <tr><td>George-2 studies</td><td>sensitivity</td><td>bounded; cold case cannot discriminate thermal closures</td></tr>
-        <tr><td>RG-15 3.1 / 3.2 / 3.3</td><td>experiment</td><td>no run completed; registration unresolved; no comparison verdict</td></tr>
+        <tr><td>RG-15 3.1 / 3.2 glaze and mixed</td><td>experiment</td><td>ice grown to 1,200 s, but neither campaign completed; ice area 0.35 and 0.47 of measured; no verdict</td></tr>
+        <tr><td>RG-15 3.3 rime, glaze path</td><td>integration; experiment</td><td>one campaign complete to 1,200 s with its numerical criteria met; ice area 0.62 of measured; inconclusive, paired run pending</td></tr>
+        <tr><td>RG-15 outline frame and registration</td><td>comparison method</td><td>4° frame error found and corrected; upper-surface residual up to 0.44 mm unresolved</td></tr>
+        <tr><td>IPW-1 case 241, NACA 23012 rime</td><td>experiment, diagnostic</td><td>predeclared criteria met on one clean flow (nose area −9.4 %, RMS 0.61 mm); airflow check open; not validation</td></tr>
+        <tr><td>IPW-1 case 121, three-element airfoil</td><td>droplet collection vs experiment</td><td>package ready; no return yet</td></tr>
       </table></div>
 
       <div class="callout plain"><div class="callout-title">In plain words: where we stand</div>
-        <p>The numerical building blocks are tested against exact answers and converge as they should;
-          mass and energy are conserved to round-off; campaigns are reproducible and auditable. What is not yet
-          shown is that the predicted ice looks like real ice. The first full RG-15 campaigns stopped on
-          defects that have since been fixed (and the fixes checked offline), the measured outlines cannot yet
-          be placed reliably on the airfoil, and the predicted glaze outlines that exist are visibly smaller
-          than the measured envelopes. The project therefore makes <b>no physical-validation claim</b>, and
-          this guide does not either.</p></div>
+        <p>The numerical building blocks match exact answers and converge as they should. Mass and energy are
+          conserved to round-off, and campaigns are reproducible and auditable. One full RG-15 campaign runs to
+          the end. What is not yet shown is that the predicted ice looks like real ice. The predicted RG-15
+          outlines are clearly smaller than the measured envelopes, and the measured outlines cannot yet be
+          placed on the airfoil to better than about a millimetre. The project therefore makes <b>no
+          physical-validation claim</b>, and neither does this guide.</p></div>
+
+      <div class="callout code"><div class="callout-title">Where it lives</div>
+        <p>Tests: <code>tests/</code> (run with <code>python -m unittest discover -s tests -v</code>) ·
+          Exact checks: <code>tools/verify_stefan_growth.py</code>, <code>tools/verify_film.py</code> ·
+          Droplet benchmarks: <code>docs/VALIDATION.md</code>, <code>docs/CYLINDER_TARGETED_RETURN.md</code> ·
+          Inlet check: <code>icing/validation.py</code> → <code>inlet_capture_audit</code> · RG-15 data:
+          <code>data/rg15_ipw2/</code> (<code>conditions.json</code>, <code>processed/</code>) · Outline
+          comparison: <code>tools/rg15_rime_glaze_runner.py</code> → <code>to_airfoil</code>,
+          <code>outline_metrics</code>; <code>tools/plot_rg15_campaign.py</code> · Registration:
+          <code>tools/audit_rg15_registration.py</code>, <code>docs/RG15_REGISTRATION_AUDIT.md</code>,
+          <code>docs/RG15_FRAME_CORRECTION.md</code> · Density model: <code>icing/accretion_density.py</code>,
+          <code>docs/DENSITY_MODEL.md</code> · IPW-1 case 241: <code>tools/run_ipw1_case241.py</code> · Plans:
+          <code>VALIDATION_RUN_PLAN.txt</code> · Gaps: <code>docs/PHYSICS_REVIEW.md</code>. Figures:
+          <code>_build/fig_validation.py</code>.</p></div>
     </article>
   </main>
 </div>

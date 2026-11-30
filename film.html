@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -20,7 +20,7 @@
     <article class="content">
       <div class="kicker">Step 6 · One icing cycle</div>
       <h1>Water film and runback</h1>
-      <p class="lede">In glaze conditions not all the water freezes where it lands. The rest forms a film a few micrometres thick that the air drags back along the surface, where it may freeze later. This page explains how the solver moves that water, and why where it ends up decides the shape of glaze ice.</p>
+      <p class="lede">In glaze conditions, not all the water freezes where it lands. The rest forms a film a few micrometres thick, and the air drags it back along the surface, where it may freeze later. This page explains the film's flux law, how the solver moves the water along the wall without losing any, and where the model stops being trustworthy.</p>
 
       <div class="toc"><strong>On this page</strong>
         <ol>
@@ -37,14 +37,15 @@
         </ol>
       </div>
 
+      <!-- ============================================================ -->
       <h2 id="idea">What runback is <span class="level basic">Basic</span></h2>
-      <p>On the previous page, each wall panel split its water into ice, vapour and liquid. In rime conditions the liquid part is zero. In glaze conditions it is not: the panel stays at 0 °C and keeps a thin <strong>film</strong> of water. That film does not sit still. Three forces push it along the surface:</p>
+      <p>What happens to water that does not freeze at once? On the previous page, each wall panel split its water into ice, vapour and liquid. In rime conditions the liquid part is zero. In glaze conditions it is not: the panel stays at 0&nbsp;°C and keeps a thin <strong>film</strong> of water. That film does not sit still. Three forces push it along the surface:</p>
       <ul>
-        <li><strong>air shear</strong>: the air flowing over the film drags its surface along;</li>
-        <li><strong>pressure gradient</strong>: water is pushed from high wall pressure (the stagnation point) towards low pressure;</li>
-        <li><strong>gravity</strong>: its component along the surface.</li>
+        <li><strong>Air shear</strong>: the air flowing over the film drags its surface along.</li>
+        <li><strong>Pressure gradient</strong>: water is pushed from high wall pressure, at the stagnation point, towards low pressure.</li>
+        <li><strong>Gravity</strong>: its component along the surface.</li>
       </ul>
-      <p>Water carried from one panel to the next is called <strong>runback</strong>. It can freeze further back on the airfoil than where it landed, which is how glaze builds its typical horns and ridges. The solver therefore alternates two operations in every short substep: move the film (this page), then freeze part of it (<a href="thermo.html">Step 5</a>).</p>
+      <p>Water carried from one panel to the next is called <strong>runback</strong>. It can freeze further back than where it landed, which is how glaze builds its horns and ridges. So in every short substep the solver does two things: it moves the film (this page), then freezes part of it (<a href="thermo.html">Step 5</a>).</p>
 
       <figure>
         <div class="frame diagram-frame">
@@ -54,62 +55,123 @@
             <marker id="fm-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"/></marker>
             <marker id="fm-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker>
           </defs>
-          <text x="40" y="36" class="d-muted">air, tens of m/s</text>
+          <text x="40" y="36" class="d-muted">air</text>
           <path d="M60,62 L740,62" class="d-line" stroke-dasharray="4 4"/>
           <path d="M60,96 L740,96" class="d-line" stroke-dasharray="4 4"/>
           <rect x="40" y="250" width="720" height="50" fill="#d9d4cb" stroke="var(--muted)"/>
-          <text x="400" y="281" text-anchor="middle" font-size="14" fill="#333" font-family="Inter, sans-serif">wall (ice or substrate): no slip, u = 0</text>
+          <text x="400" y="281" text-anchor="middle" font-size="14" fill="#333" font-family="Inter, sans-serif">wall: no slip</text>
           <rect x="40" y="160" width="720" height="90" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5"/>
-          <text x="372" y="182" class="d-text">water film, thickness h (micrometres)</text>
+          <text x="440" y="182" class="d-text">water film, thickness h</text>
           <line x1="120" y1="146" x2="240" y2="146" class="d-arrow" marker-end="url(#fm-a)"/>
-          <text x="120" y="134" class="d-text">① air shear τ on the film surface</text>
+          <text x="120" y="134" class="d-text">① air shear τ</text>
           <line x1="420" y1="212" x2="520" y2="212" stroke="var(--warm)" stroke-width="2.2" marker-end="url(#fm-w)"/>
-          <text x="400" y="238" class="d-text">② −dp/ds: high to low pressure</text>
+          <text x="400" y="238" class="d-text">② pressure gradient</text>
           <line x1="640" y1="180" x2="690" y2="228" stroke="var(--ok)" stroke-width="2.2" marker-end="url(#fm-g)"/>
-          <text x="590" y="150" class="d-text">③ gravity ρ g_t</text>
+          <text x="610" y="150" class="d-text">③ gravity</text>
           <line x1="250" y1="250" x2="250" y2="160" stroke="var(--muted)" stroke-width="1"/>
           <path d="M250,250 Q 300,215 360,160" stroke="var(--accent)" stroke-width="2.4" fill="none"/>
           <line x1="250" y1="230" x2="268" y2="230" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#fm-a)"/>
           <line x1="250" y1="205" x2="295" y2="205" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#fm-a)"/>
           <line x1="250" y1="180" x2="334" y2="180" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#fm-a)"/>
-          <text x="40" y="325" class="d-muted">④ velocity grows from zero at the wall: u(z) = [τ z + F (h z − z²/2)] / μ,  F = ρ g_t − dp/ds</text>
+          <text x="40" y="325" class="d-muted">④ velocity profile u(z)</text>
         </svg>
         </div>
-        <figcaption><b>Figure 1.</b> The film model. ① The air shear acts on the film surface. ② The wall pressure gradient and ③ the tangential part of gravity act on every bit of water inside the film; the solver combines them into one force per volume \(F = \rho_w g_t - dp/ds\). ④ The water sticks to the wall and moves fastest at its surface. The drawing is not to scale: the real film is micrometres thick, under air moving at tens of metres per second.</figcaption>
+        <figcaption><b>Figure 1.</b> The film model: three forces drive a thin water film along the wall.</figcaption>
       </figure>
+      <p>Figure 1 shows the three forces. The air shear ① acts only on the film's surface. The pressure gradient ② and gravity ③ act on every bit of water inside the film. The solver therefore adds them into one force per volume, \(F = \rho_w g_t - dp/ds\). Here \(\rho_w\) is the water density, \(g_t\) the part of gravity along the surface, and \(s\) the distance along the wall. The water sticks to the wall, so its speed grows from zero at the wall to a maximum at the surface ④. The drawing is not to scale.</p>
 
       <div class="callout plain"><div class="callout-title">In plain words</div>
-        <p>The film is so thin and slow that it behaves like honey between a fixed plate (the wall) and a moving one (the air). Its velocity can be written down exactly. From it follows how many kilograms per second cross each panel edge. The solver moves the water panel to panel with that flux, in small time steps, never losing or creating a drop.</p></div>
+        <p>The film is so thin and slow that it behaves like honey between a fixed plate (the wall) and a moving one (the air). Its velocity can be written down exactly, and from it follows how much water crosses each panel edge per second. The solver moves water from panel to panel with that flux, in small time steps, without losing or creating a drop.</p></div>
 
+      <!-- ============================================================ -->
       <h2 id="profile">The lubrication film <span class="level basic">Basic</span></h2>
-      <p>The film is thin (micrometres) and slow (millimetres to centimetres per second), so inertia does not matter: viscous stress balances the applied forces at each height \(z\) above the wall. MODELS.md writes this local momentum balance as</p>
-      $$ \mu\, \frac{\partial^2 u}{\partial z^2} + F = 0, \qquad u(0) = 0, \qquad \mu \frac{\partial u}{\partial z}\Big|_{z=h} = \tau , $$
-      <p>with \(\mu\) the water viscosity (\(1.792\times10^{-3}\) Pa s, <code>MU_W</code> in <code>icing/thermo.py</code>), \(h\) the film thickness and \(\tau\) the air shear. The two conditions say the water does not slip on the wall and the air drags the film surface with stress \(\tau\). Solving gives the velocity profile, written in <code>profile_runback.transport_liquid_profile()</code> as</p>
+      <p>How fast does the film move? The film is thin (micrometres) and slow (millimetres to centimetres per second), so its inertia does not matter. At each height \(z\) above the wall, viscous stress simply balances the applied forces:</p>
+      $$ \mu\, \frac{\partial^2 u}{\partial z^2} + F = 0, \qquad u(0) = 0, \qquad \mu \frac{\partial u}{\partial z}\Big|_{z=h} = \tau . $$
+      <p>Here \(\mu\) is the viscosity of water, \(1.792\times10^{-3}\)&nbsp;Pa&nbsp;s, \(h\) the film thickness and \(\tau\) the air shear. The two conditions say that water does not slip on the wall, and that the air drags the film's surface with stress \(\tau\). Solving the equation gives the velocity profile:</p>
       $$ u(z) = \frac{\tau z + F\,(h z - z^2/2)}{\mu}. $$
-      <p>Integrating over the depth and multiplying by the water density gives the mass flux per metre of span, the formula at the heart of all runback in the solver (<code>thermo.accrete()</code> docstring):</p>
+      <p>The first term is a straight line driven by the shear. The second is a parabola driven by pressure and gravity. Integrate this speed over the depth and multiply by the water density. The result is the mass flux per metre of span, the formula behind all runback in the solver:</p>
       $$ q = \rho_w \left[ \frac{\tau h^2}{2\mu} + \frac{F h^3}{3\mu} \right], \qquad F = \rho_w g_t - \frac{dp}{ds}. $$
-      <p>The shear part grows with \(h^2\), the pressure-and-gravity part with \(h^3\). For thin films shear dominates; for thicker films the pressure gradient catches up.</p>
+      <p>The shear part grows with \(h^2\), the pressure-and-gravity part with \(h^3\). In thin films shear dominates. In thicker films the pressure gradient catches up.</p>
 
       <figure>
         <div class="frame"><img src="figures/film_velocity_profiles.png" alt="Velocity profiles in a 10 micrometre film for three force combinations, and flux versus film thickness"></div>
-        <figcaption><b>Figure 2.</b> Left: the profile \(u(z)\) in a 10 µm film. A: shear only gives a straight line (Couette flow). B: a favourable pressure gradient adds a parabola and speeds the film up. C: an adverse gradient pushes back. ① Near the wall the water then flows backwards while the surface still moves forward. ② In case A the surface moves at \(\tau h/\mu\) = 28 mm/s, the mean speed is half of that. Right: the two flux terms for case C. ③ Below about 10.7 µm shear wins and the net flux is forward; above it the \(h^3\) pressure term wins and the film runs backwards. Values are illustrative but within the range of the real RG-15 wall in Figure 3.</figcaption>
+        <figcaption><b>Figure 2.</b> Velocity profiles in a 10&nbsp;µm film (left) and the two flux terms against thickness (right).</figcaption>
       </figure>
+      <p>Figure 2 makes this concrete for a 10&nbsp;µm film under 5&nbsp;Pa of shear. On the left, look first at case A, shear only. Its profile is a straight line, called Couette flow. The surface moves at \(\tau h/\mu\) = 28&nbsp;mm/s ②, and the mean speed is half of that. Case B adds a favourable pressure gradient, \(F = 3\times10^5\)&nbsp;Pa/m, which bends the profile and speeds the film up. Case C has an adverse gradient, \(F = -7\times10^5\)&nbsp;Pa/m. Near the wall the water then flows backwards ①, while the surface still moves forward.</p>
+      <p>The right panel shows why thickness matters in case C. Below about 10.7&nbsp;µm the shear term wins and the net flux is forward ③. Above it, the \(h^3\) pressure term wins and the film runs backwards. These values are illustrative, but they lie within the range of the real RG-15 wall in the next section.</p>
+      <details class="history"><summary>Evidence: sources for this section</summary>
+        <p>The momentum balance, the flux and the reconstruction of thickness from mass are written in MODELS.md. The profile appears in the docstring of <code>profile_runback.transport_liquid_profile()</code>, the flux in <code>thermo.accrete()</code>. The viscosity is the constant <code>MU_W</code> in <code>icing/thermo.py</code>. Figure 2: <code>_build/fig_film.py</code>, <code>fig_profiles()</code>.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="rg15">The real forces on the RG-15 wall <span class="level intermediate">Intermediate</span></h2>
-      <p>The shear and pressure come from the CFD solution (<a href="airflow.html">Step 3</a>). <code>fields.wall_fields()</code> projects the SU2 skin-friction vector onto each panel's tangent, so the sign of \(\tau\) says in which direction along the surface the air drags. Figure 3 shows the forcing on the iced RG-15 airfoil in shot 6 of case 3.2.</p>
+      <p>What forces does a real iced airfoil put on the film? The shear and pressure come from the airflow solution, computed with computational fluid dynamics (CFD, <a href="airflow.html">Step 3</a>). At each wall panel the solver keeps the part of the skin-friction vector that lies along the panel. The sign of \(\tau\) then says which way along the surface the air drags. Figure 3 shows these forces on the iced RG-15 airfoil in shot 6 of the glaze case 3.2.</p>
       <figure>
         <div class="frame"><img src="figures/film_rg15_forcing.png" alt="Wall shear, pressure gradient and film flux components along the iced RG-15 leading edge"></div>
-        <figcaption><b>Figure 3.</b> Forcing along the iced leading edge, from <code>results_32/shot_06/flow/surface_flow.vtu</code>. Top: wall shear. It changes sign several times around the stagnation region and the horns (wall shear ranges from −26.2 to +14.7 Pa on this wall); where it points towards a point from both sides, water converges. Middle: the pressure-gradient force on a symmetric-log scale. Thin grey: each panel's own pressure difference; orange: the secant slope over the clean wall's design spacing (<code>nodal_loads.panel_pressure_gradient()</code> with <code>film_forcing_length: "design"</code>); dashed: gravity. Bottom: the two flux contributions for a 5 µm film. Shear carries most of the water; the pressure term matters only at the few spots where the gradient is around \(10^6\) Pa/m.</figcaption>
+        <figcaption><b>Figure 3.</b> Wall shear, pressure-gradient force and film flux along the iced RG-15 leading edge.</figcaption>
       </figure>
-      <p>The spiky pressure gradient has a story. Wall refinement inserts short panels between the sharp facet corners of the polygonal ice shape, and the CFD returns a suction spike at every such corner. PHYSICS_REVIEW.md (2026-11-14) records nodal gradients of \(\pm10^6\) to \(5\times10^6\) Pa/m with alternating sign on 73–85 µm panels. The lubrication model has no surface tension, which in a real film would smooth such short-wavelength forcing. Without it, the model once collected water in the "wells" between corners until it stood 0.77 mm deep, and the transport time step collapsed. The fix is a low-pass filter on the forcing: on panels shorter than the clean wall's design spacing, <code>panel_pressure_gradient()</code> takes the secant slope of the wall pressure over a window of that length. The docstring is candid that this is "a low-pass filter of the forcing, not a capillary model". On the shot-6 wall the panels are 26 to 1040 µm long and the design spacing 220 to 1000 µm; within ±15 mm of the stagnation panel the filter lowers the root-mean-square gradient only from \(5.4\times10^5\) to \(4.5\times10^5\) Pa/m, and the largest value stays about \(4\times10^6\) Pa/m. The filter removes cell-scale forcing; it does not remove gradients resolved over the design spacing.</p>
+      <p>Start with the top panel. The wall shear ranges from −26 to +15&nbsp;Pa, and it changes sign several times around the stagnation region and the horns. Where it points towards one place from both sides, water converges. Near +9.3&nbsp;mm ①, for example, the shear is positive before and negative after. The air drives water into that band from both sides.</p>
+      <p>The middle panel shows the pressure-gradient force, on a scale that is logarithmic for large values of either sign. It swings between large positive and negative values from one panel to the next. The grey line is raw, the orange line filtered (see below). The bottom panel shows what these forces mean for a 5&nbsp;µm film. Shear carries most of the water. The pressure term matters only at the few spots where the gradient reaches about \(10^6\)&nbsp;Pa/m, such as ②.</p>
 
+      <h3>Why the pressure gradient is filtered</h3>
+      <p>Why is the pressure gradient so spiky? When the solver refines the wall mesh, it inserts short panels between the sharp corners of the polygonal ice shape. The CFD returns a suction spike at every such corner. On those short panels the gradient swings between about \(10^6\) and \(5\times10^6\)&nbsp;Pa/m, with alternating sign. In a real film, surface tension would smooth out forcing on such short scales. The lubrication model has no surface tension. Without it, the model once collected water in the pockets between corners until it stood 0.77&nbsp;mm deep, and the transport time step collapsed.</p>
+      <p>The cure is a low-pass filter on the forcing. Each panel has a <em>design spacing</em>: the length of the clean-wall panel nearest to it. On panels shorter than that, the solver takes the slope of the wall pressure over a window of the design spacing. Longer panels keep their own value, so an unrefined wall is unchanged. The filter is not a model of surface tension: its cut-off is the design spacing, not a computed capillary length.</p>
+      <p>On the shot-6 wall the filter changes less than you might expect. Within 15&nbsp;mm of the stagnation point, it lowers the root-mean-square gradient only from \(5.4\times10^5\) to \(4.5\times10^5\)&nbsp;Pa/m. The largest value stays near \(4\times10^6\)&nbsp;Pa/m. The filter removes forcing at the scale of single cells. It keeps the gradients that the design spacing resolves, such as those across a horn.</p>
+      <details class="history"><summary>Evidence: the spiky forcing and its filter</summary>
+        <p>PHYSICS_REVIEW.md (2026-11-14) records nodal gradients of ±10⁶ to 5×10⁶&nbsp;Pa/m with alternating sign on 73–85&nbsp;µm panels; the docstring of <code>nodal_loads.panel_pressure_gradient()</code> describes the same on 60–90&nbsp;µm panels of glz7_31 shot 5, where water stood 0.77&nbsp;mm deep on 79&nbsp;µm cells and the explicit step fell to 10⁻⁷&nbsp;s. The filter is the glaze control <code>film_forcing_length: "design"</code> (default off; on in case 3.2); the design spacing is <code>wall_resolution.design_spacing()</code>. The shear projection is <code>fields.wall_fields()</code>. On the shot-6 wall the panels are 26 to 1,040&nbsp;µm long and the design spacing 220 to 1,000&nbsp;µm. Figure 3 data: <code>runs/nibi/glz81_32/package/results_32/shot_06/flow/surface_flow.vtu</code>; script <code>_build/fig_film.py</code>, <code>fig_forcing()</code>.</p>
+      </details>
+
+      <!-- ============================================================ -->
       <h2 id="fv">Moving water between panels <span class="level intermediate">Intermediate</span></h2>
-      <p>The wall is a closed polygon of panels. Each panel stores its film as a <em>mass</em> per metre of span, not as a thickness; the thickness is reconstructed as \(h = M/(\rho_w L)\) with \(L\) the panel length (MODELS.md). Water moves through the vertices that join neighbouring panels. This is a <strong>finite-volume</strong> method: what leaves one panel through a face enters the next one, so the total is conserved to rounding error.</p>
-      <div class="callout code"><div class="callout-title">Where it lives</div>
-        <p>Panel path: <code>icing/thermo.py</code> → <code>accrete()</code> (transport loop) and <code>film_energy.transport_film_energy()</code> (optional sensible energy). Nodal path: <code>icing/nodal_phase.py</code> → <code>NodalBoundary.transport()</code>, driven by <code>nodal_increment.advance_nodal_increment()</code> inside the coupling step <code>nodal_coupling.advance_coupled_nodal_step()</code>; loads from <code>nodal_loads.nodal_loads_from_snapshot()</code>; wall changes via <code>film_remap.remap_surface_film()</code>. Glaze path: <code>profile_runback.transport_liquid_profile()</code>, <code>phase_column_runback.transport_phase_columns()</code>, <code>film_air.py</code>, <code>film_breakup.py</code>, <code>runback_exits.py</code>.</p></div>
-      <p>The flux through each face comes from the lubrication formula, evaluated on both sides and blended with a <strong>Rusanov</strong> (local Lax–Friedrichs) flux:</p>
+      <p>How does the solver move water from one panel to the next? The wall is a closed loop of panels. Each panel stores its film as a mass per metre of span, not as a thickness. The thickness follows as \(h = M/(\rho_w L)\), where \(M\) is the mass and \(L\) the panel length. Water passes between neighbouring panels through the point where they meet, called a <strong>face</strong>. This is a <strong>finite-volume</strong> method: what leaves one panel through a face enters the next, so the total mass is conserved to rounding error.</p>
+      <div class="callout limits"><div class="callout-title">Which path is this</div>
+        <p>This section and the next two use the simplest form, the panel path, which runs in the basic single-wall cycle and the offline tools. All current campaigns, rime and glaze alike, use the column runback of the <a href="#glaze">glaze path</a>. The conducting <a href="#nodal">nodal path</a> serves earlier rime packages and the nodal tools. All three use the same lubrication law for the flux.</p></div>
+      <figure>
+        <div class="frame diagram-frame">
+        <svg class="diagram" viewBox="0 0 800 360" role="img" aria-label="Film mass stored on wall panels with fluxes through the faces between them, and on the nodal path, dual cells around wall nodes">
+          <defs>
+            <marker id="fv-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+          </defs>
+          <text x="40" y="30" class="d-text">panel path</text>
+          <rect x="80" y="120" width="213" height="30" class="d-ok"/>
+          <rect x="293" y="95" width="214" height="55" class="d-ok"/>
+          <rect x="507" y="130" width="213" height="20" class="d-ok"/>
+          <line x1="80" y1="150" x2="720" y2="150" class="d-line"/>
+          <circle cx="80" cy="150" r="4" fill="var(--muted)"/><circle cx="293" cy="150" r="4" fill="var(--muted)"/>
+          <circle cx="507" cy="150" r="4" fill="var(--muted)"/><circle cx="720" cy="150" r="4" fill="var(--muted)"/>
+          <text x="186" y="140" text-anchor="middle" class="d-muted">M<tspan baseline-shift="sub" font-size="10">i−1</tspan></text>
+          <text x="400" y="128" text-anchor="middle" class="d-text">M<tspan baseline-shift="sub" font-size="11">i</tspan></text>
+          <text x="613" y="145" text-anchor="middle" class="d-muted">M<tspan baseline-shift="sub" font-size="10">i+1</tspan></text>
+          <line x1="268" y1="72" x2="318" y2="72" class="d-arrow" marker-end="url(#fv-a)"/>
+          <text x="293" y="58" text-anchor="middle" class="d-text">q<tspan baseline-shift="sub" font-size="11">i−½</tspan></text>
+          <line x1="482" y1="72" x2="532" y2="72" class="d-arrow" marker-end="url(#fv-a)"/>
+          <text x="507" y="58" text-anchor="middle" class="d-text">q<tspan baseline-shift="sub" font-size="11">i+½</tspan></text>
+          <text x="186" y="172" text-anchor="middle" class="d-muted">panel i−1</text>
+          <text x="400" y="172" text-anchor="middle" class="d-muted">panel i</text>
+          <text x="613" y="172" text-anchor="middle" class="d-muted">panel i+1</text>
+          <line x1="293" y1="190" x2="507" y2="190" class="d-line"/>
+          <line x1="293" y1="184" x2="293" y2="196" class="d-line"/><line x1="507" y1="184" x2="507" y2="196" class="d-line"/>
+          <text x="400" y="208" text-anchor="middle" class="d-muted">L<tspan baseline-shift="sub" font-size="10">i</tspan></text>
+          <text x="40" y="240" class="d-text">nodal path</text>
+          <rect x="80" y="300" width="106" height="20" class="d-ok"/>
+          <rect x="186" y="282" width="214" height="38" class="d-accent"/>
+          <rect x="400" y="295" width="214" height="25" class="d-ok"/>
+          <rect x="614" y="305" width="106" height="15" class="d-ok"/>
+          <line x1="80" y1="320" x2="720" y2="320" class="d-line"/>
+          <circle cx="80" cy="320" r="5" fill="var(--accent)"/><circle cx="293" cy="320" r="5" fill="var(--accent)"/>
+          <circle cx="507" cy="320" r="5" fill="var(--accent)"/><circle cx="720" cy="320" r="5" fill="var(--accent)"/>
+          <text x="293" y="305" text-anchor="middle" class="d-muted">dual cell</text>
+          <line x1="161" y1="268" x2="211" y2="268" class="d-arrow" marker-end="url(#fv-a)"/>
+          <line x1="375" y1="268" x2="425" y2="268" class="d-arrow" marker-end="url(#fv-a)"/>
+          <text x="400" y="256" text-anchor="middle" class="d-muted">edge flux</text>
+          <text x="293" y="345" text-anchor="middle" class="d-muted">node j</text>
+        </svg>
+        </div>
+        <figcaption><b>Figure 4.</b> Where the film is stored and where it crosses, on the panel path (top) and the nodal path (bottom).</figcaption>
+      </figure>
+      <p>In the top row of Figure 4, the flux \(q_{i+1/2}\) moves water from panel \(i\) to panel \(i+1\). The bottom row belongs to the <a href="#nodal">nodal path</a>. The flux through each face comes from the lubrication formula, evaluated with the thickness on each side. The solver blends the two values with a <strong>Rusanov</strong> flux, also called local Lax–Friedrichs:</p>
       $$ q_{i+1/2} = \tfrac12\big[q(h_i) + q(h_{i+1})\big] - \tfrac12\, a_{i+1/2}\, \rho_w\, (h_{i+1} - h_i), \qquad a = \frac{|\tau|\,h_\text{max}}{\mu} + \frac{|F|\,h_\text{max}^2}{\mu}. $$
-      <p>\(a\) is an upper bound on the speed at which a change in thickness travels along the film (the derivative of \(q/\rho_w\) with respect to \(h\), bounded with the larger of the two thicknesses). The second term adds just enough numerical smoothing to keep the method stable whichever way the forces point, including where shear and gravity compete.</p>
+      <p>Here \(a\) is an upper bound on how fast a change in thickness travels along the film. It bounds the derivative of \(q/\rho_w\) with respect to \(h\), using the larger of the two thicknesses, \(h_\text{max}\). The second term adds just enough numerical smoothing to keep the method stable whichever way the forces point. That includes places where shear and gravity compete.</p>
 <pre><code class="language-python">while elapsed &lt; dt * (1 - 1e-14):
     height = water / (RHO_W * length)
     # Local Lax-Friedrichs/Rusanov flux handles shear/gravity competition.
@@ -131,35 +193,63 @@
     ...                                   # then the phase solve on every panel
 </code></pre>
       <div class="code-src">icing/thermo.py, accrete() transport loop (simplified)</div>
-      <ul>
-        <li><code>tau</code> and <code>force</code> live on faces: <code>accrete()</code> averages the two adjacent panels' signed shear and tangential gravity, and takes the pressure gradient as the difference of adjacent panel-centre pressures divided by the distance between the centres. Only pressure differences enter, so adding a constant to the pressure changes nothing (MODELS.md).</li>
-        <li><code>np.roll(..., -1)</code> is the neighbour downstream in surface order; the face \(i+\tfrac12\) joins panel \(i\) to \(i+1\), and the last panel joins the first. That is the closed, periodic topology.</li>
-        <li>The <strong>CFL condition</strong> picks the substep: no wave may cross more than 0.45 of a panel, counting both of its faces. Thicker water or shorter panels mean smaller steps. A hard cap (<code>max_substeps</code>, 200,000) stops a run whose step collapses ("Film transport substep limit exceeded").</li>
-        <li><code>incoming</code> and <code>outgoing</code> are gross transfers, accumulated as <code>runback_in</code> and <code>runback_out</code>: the per-panel ledger and the freezing fraction of <a href="thermo.html#mass">Step 5</a> use them.</li>
-      </ul>
+      <p>This loop is the heart of <code>accrete()</code>. Before it starts, the solver puts the forces on the faces. Shear and the along-surface part of gravity are averaged from the two panels beside each face. The pressure gradient is the difference of the two panel-centre pressures, divided by the distance between the centres. Only pressure differences enter, so adding a constant to the pressure changes nothing. Each pass of the loop then does four things:</p>
+      <ol>
+        <li>It computes the flux through every face with the Rusanov formula. The last panel connects to the first, because the wall is a closed loop.</li>
+        <li>It picks the substep from the <strong>CFL condition</strong> (Courant–Friedrichs–Lewy): no wave may cross more than 0.45 of a panel, counting the waves through both of its faces. Thicker water or shorter panels mean smaller steps.</li>
+        <li>It moves the water and books what each panel received and gave away. The freezing calculation of <a href="thermo.html#mass">Step 5</a> uses these gross transfers.</li>
+        <li>It checks that no panel has gone negative, then runs the phase solve on every panel.</li>
+      </ol>
+      <p>A cap on the number of substeps stops a run whose step collapses, with an error instead of an endless loop.</p>
       <div class="callout why"><div class="callout-title">Why positivity matters</div>
-        <p>A film cannot have negative mass. The Rusanov flux with this CFL limit keeps every panel non-negative in exact arithmetic (MODELS.md: "conserve mass and protect positivity"). The code still checks: anything below \(-10^{-14}\) kg/m raises instead of being silently clipped, and tiny rounding negatives are set to zero. After the whole interval, the global ledger (initial film + impingement = ice + film + evaporation) and the per-panel ledger must each close to \(10^{-10}\) of the supplied water, or <code>accrete()</code> raises.</p></div>
+        <p>A film cannot have negative mass. With this CFL limit, the Rusanov flux keeps every panel non-negative in exact arithmetic. The code still checks: a value below \(-10^{-14}\)&nbsp;kg/m stops the run instead of being silently clipped. After the interval, the mass ledger must close to \(10^{-10}\) of the supplied water, for each panel and for the whole wall. For the whole wall, initial film plus impingement must equal ice plus film plus evaporation.</p></div>
+      <div class="callout code"><div class="callout-title">Where it lives</div>
+        <p>Panel path: <code>icing/thermo.py: accrete()</code> (transport loop, ledgers) and <code>film_energy.transport_film_energy()</code> (optional sensible energy carried with the water).</p></div>
+      <details class="history"><summary>Background: limits and names</summary>
+        <p>The substep cap is <code>max_substeps</code> (200,000 by default for <code>accrete()</code>); the error message is "Film transport substep limit exceeded". The per-panel transfers are <code>runback_in</code> and <code>runback_out</code>. MODELS.md gives the design goal: the Rusanov flux with a characteristic-speed CFL limit is chosen to conserve mass and keep the film non-negative.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="demo">A runback demonstration <span class="level intermediate">Intermediate</span></h2>
-      <p>To watch the transport alone, the script below calls the real <code>thermo.accrete()</code> on a toy circular wall (radius 20 mm, 400 panels) in a configuration where nothing can freeze: air and droplets exactly at \(T_m\), no air speed for recovery heating, no evaporation. The phase solve then returns zero ice and the film is pure transported water. Water is injected near the front with a cylinder-like collection efficiency (\(0.8\cos\theta\) within ±60°, times 0.52 g/m³ × 25 m/s, the RG-15 values), and the shear \(\tau = 10\sin\theta\) Pa pushes it away from the front stagnation point on both sides. Both distributions are illustrative inputs, not a CFD solution.</p>
+      <p>What does transport alone look like? A script calls the real panel-path routine on a toy circular wall, 20&nbsp;mm in radius, with 400 panels. The air and droplets are exactly at the melting temperature \(T_m\), with no air speed and no evaporation. Nothing can freeze, so the film is pure transported water.</p>
+      <p>The inputs are illustrative, not a CFD solution. Water lands near the front with a cylinder-like collection efficiency (the share of droplets that hit each point), \(0.8\cos\theta\) within ±60° of the front. It arrives with the RG-15 water content and speed, 0.52&nbsp;g/m³ and 25&nbsp;m/s. A shear \(\tau = 10\sin\theta\)&nbsp;Pa pushes it away from the front stagnation point on both sides.</p>
       <figure class="wide">
         <div class="frame"><img src="figures/film_runback_demo.png" alt="Film thickness around a cylinder at several times, and mass conservation check"></div>
-        <figcaption><b>Figure 4.</b> Left: film thickness around the toy cylinder. ① At the stagnation point the shear is zero, so the film is thickest in the impingement zone; it settles at a steady 8.6 µm after about 4 s (the 4 s and 8 s curves coincide), when runback carries away exactly what arrives. ② Early on, the wet front advances into the dry wall at a finite speed (here the t = 1 s front). ③ Where the shear from both sides converges (the rear, ±180°), the water has nowhere to go: the closed wall with no shedding model piles it up (about 4,300 µm after 16 s, off scale). Right: the mass ledger. Injected water and water on the wall coincide; their difference (orange, right axis) stays at the level of floating-point rounding (largest 7.5 × 10<sup>−16</sup> kg/m against about 6 g/m of water; points at the bottom are exactly zero). The CFL substeps per quarter second grow from 13 at the start to 1206 at the end, because the wave speed grows with the depth of the rear pool.</figcaption>
+        <figcaption><b>Figure 5.</b> Film on a toy cylinder over 16&nbsp;s of runback without freezing, and its mass ledger.</figcaption>
       </figure>
-      <p>Point ③ is not a numerical accident. MODELS.md states it directly: "there is currently no trailing-edge shedding model. Water reaching the base of a blunt trailing edge can remain or pass around it". The same convergence happens on real iced airfoils at a separation line behind a horn, where PHYSICS_REVIEW.md (2026-11-14, diagnostic D1) found runback water collecting up to 1.2 mm deep. The exits and stripping described in the advanced sections are the solver's responses.</p>
+      <p>In the left panel, look first at the front ①. At the stagnation point the shear is zero, so the film is thickest in the impingement zone. It settles at a steady 8.6&nbsp;µm after about 4&nbsp;s, when runback carries away exactly what arrives. That is why the 4&nbsp;s and 8&nbsp;s curves coincide there. Early on, the wet front advances into the dry wall at a finite speed ②, shown here by the curve at 1&nbsp;s.</p>
+      <p>At the rear, ±180°, the shear from both sides converges ③. The water has nowhere to go, because the closed wall has no shedding model, so it piles up. After 16&nbsp;s it stands about 4,300&nbsp;µm deep, far off the scale.</p>
+      <p>The right panel is the mass ledger. Injected water and water on the wall coincide. Their difference (orange, right axis) stays at floating-point rounding: at most \(7.5\times10^{-16}\)&nbsp;kg/m, against about 6&nbsp;g/m of water. Points on the bottom edge are exactly zero. As the rear pool deepens, the waves speed up and the substeps per quarter second rise from 13 to 1,206.</p>
+      <p>Point ③ is not a numerical accident: a closed wall has no way to shed water. The same convergence happens on real iced airfoils, at a separation line behind a horn, where runback water has been found collecting up to 1.2&nbsp;mm deep. The exits and stripping in the advanced sections are the solver's answers.</p>
+      <details class="history"><summary>Evidence: sources for this section</summary>
+        <p>MODELS.md states that there is no trailing-edge shedding model and that water reaching a blunt trailing-edge base can remain or pass around it. The 1.2&nbsp;mm pool behind a horn is diagnostic D1 of PHYSICS_REVIEW.md (2026-11-14). Figure 5: <code>_build/fig_film.py</code>, <code>fig_runback_demo()</code>, calling <code>thermo.accrete()</code> in quarter-second intervals.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="ice">What runback does to ice and film <span class="level intermediate">Intermediate</span></h2>
-      <p>Now with freezing. The same <code>accrete()</code> runs for 1 s at the case 3.2 temperature on the real shot-6 wall, with real HTC, impingement, shear, pressure and gravity, starting from a dry wall. A second run switches runback off (zero shear, pressure and gravity), so every drop must freeze or wait where it landed. One second is short, but long enough to show the pattern; longer runs on this wall slow down sharply, for a reason that is itself the point of this section (below).</p>
+      <p>How does runback change the ice? Now freezing is on. The same routine runs on the real shot-6 wall at the case 3.2 temperature, 269.15&nbsp;K. It uses the real heat transfer coefficient (HTC), impingement, shear, pressure and gravity, from a dry wall. A second run switches runback off: no shear, pressure gradient or gravity. Every drop must then freeze or wait where it landed.</p>
+      <p>Both runs cover 1&nbsp;s, not the 4&nbsp;s of a campaign interval. On this wall, water pools where the wall shear converges, and the deepening pools shrink the stable time step, so a longer run slows down sharply. That slowdown is itself the point of this section.</p>
       <figure>
         <div class="frame"><img src="figures/film_ice_runback.png" alt="Ice formation rate and film thickness along the RG-15 leading edge with and without runback"></div>
-        <figcaption><b>Figure 5.</b> Real shot-6 wall at 269.15 K, 1 s of <code>thermo.accrete()</code>. Top: ice formation rate, with runback (blue) and without (grey); dotted: impingement. On wet panels the two curves coincide: a panel held at 0 °C freezes exactly what its cooling allows, however much water it has. ① Runback changes the ice only where a panel had cooling to spare, typically a dry-branch panel next to wet ones: at −2.1 mm, for example, it freezes 7.6 g/(m² s) of ice from 4.3 g/(m² s) of impingement, the largest excess on this wall. Total ice rises by only 1.6 % in this second. Bottom: the film. Without runback it mirrors the local surplus (up to 6.6 µm). With runback it is drained from most panels and collects in peaks: ② 17 µm at −0.16 mm and ③ about 8 µm at +7.6 mm, where the wall shear in Figure 3 changes sign and pushes water together from both sides.</figcaption>
+        <figcaption><b>Figure 6.</b> Ice formation rate and film thickness on the real shot-6 wall after 1&nbsp;s, with and without runback.</figcaption>
       </figure>
-      <p>The peaks keep growing. A diagnostic run on the same wall and temperature, with shear only (no pressure gradient or gravity) and continued in quarter-second calls, put the deepest film beside the stagnation panel at 1.9, 7.9, 15.4 and 23.1 µm after 0.25, 0.5, 0.75 and 1 s, while the transport substeps per quarter second rose from 27 to 228, because the CFL step shrinks as the pool deepens. This is the panel-path version of what the glaze campaigns met on the horn (PHYSICS_REVIEW.md, 2026-11-14): a lubrication film has no way to leave a line where the shear converges, so water accumulates there until something else (freezing, exits, stripping) removes it.</p>
-      <div class="callout limits"><div class="callout-title">Which path is this</div>
-        <p>Figures 4 and 5 use the panel path (<code>thermo.accrete</code>). The rime campaigns use the nodal transport below; the glaze campaigns use the depth-resolved transport of the phase-aware path. The physics of the flux is the same lubrication law in all three.</p></div>
+      <p>Look first at the top panel. On wet panels the two ice curves coincide. A panel held at 0&nbsp;°C freezes exactly what its cooling allows, however much water it has. Runback changes the ice only where a panel had cooling to spare, typically a dry panel next to wet ones. The largest case is at −2.1&nbsp;mm ①: there the panel freezes 7.6&nbsp;g/(m²&nbsp;s) of ice from only 4.3&nbsp;g/(m²&nbsp;s) of impingement. Over the whole wall, total ice rises by only 1.6&nbsp;% in this second.</p>
+      <p>The bottom panel shows the film. Without runback it mirrors the local surplus, up to 6.6&nbsp;µm. With runback, most panels drain and the water collects in peaks. The highest is 17&nbsp;µm at −0.16&nbsp;mm ②, and another of about 8&nbsp;µm sits at +7.6&nbsp;mm ③. Both lie where the wall shear in Figure 3 changes sign and pushes water together from both sides.</p>
+      <p>These peaks keep growing. A diagnostic run on the same wall and temperature used shear only, with no pressure gradient or gravity. It continued in quarter-second calls, and Table 1 shows how the deepest film beside the stagnation panel grew.</p>
+      <div class="table-wrap"><table>
+        <caption>Table 1. Deepest film beside the stagnation panel, shear-only diagnostic run.</caption>
+        <thead><tr><th>Time (s)</th><th>0.25</th><th>0.5</th><th>0.75</th><th>1</th></tr></thead>
+        <tbody><tr><td>Deepest film (µm)</td><td>1.9</td><td>7.9</td><td>15.4</td><td>23.1</td></tr></tbody>
+      </table></div>
+      <p>Meanwhile the transport substeps per quarter second rose from 27 to 228, because the CFL step shrinks as the pool deepens. The glaze campaigns met the same thing on the horn. A lubrication film has no way to leave a line where the shear converges. Water collects there until something else removes it: freezing, an exit or stripping.</p>
+      <details class="history"><summary>Evidence: sources for this section</summary>
+        <p>The pooling on the horn is diagnostic D1 of PHYSICS_REVIEW.md (2026-11-14). Figure 6: <code>thermo.accrete()</code> with <code>mode='film'</code> on <code>results_32/shot_06</code> loads, 1&nbsp;s, cached in <code>_build/fig_film_cache.npz</code>; script <code>_build/fig_film.py</code>, <code>fig_ice_runback()</code>. The 1&nbsp;s run took 1,231 transport substeps with runback and 20 without.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="nodal">Runback on the conducting (nodal) path <span class="level advanced">Advanced</span></h2>
-      <p>When the ice and airfoil are a conducting finite-element solid, the film lives on the solid's wall nodes instead of on panels: each wall node owns a <em>dual cell</em> made of half of each adjacent boundary edge. <code>nodal_phase.NodalBoundary.transport()</code> applies the same lubrication flux and Rusanov blend across each boundary edge, with a CFL step based on the sum of wave speeds into each dual cell. The loads are prepared by <code>nodal_loads.nodal_loads_from_snapshot()</code>: shear signed along each edge, and the edge force \(\rho_w g_t - dp/ds\) with the pressure taken linear along each original CFD panel, so that split solid edges need no extrapolation.</p>
+      <p>What changes when the wall is a conducting solid? On this path, used by earlier rime packages and the nodal tools, the ice and airfoil form a finite-element solid that conducts heat. The film then lives on the solid's wall nodes instead of on panels. Each wall node owns a <strong>dual cell</strong> made of half of each boundary edge next to it (Figure 4, bottom row). The transport uses the same lubrication flux and Rusanov blend across each edge. Its CFL step uses the sum of the wave speeds into each dual cell.</p>
+      <p>The forces are prepared once for each airflow solution. The shear is signed along each edge. For the edge force \(\rho_w g_t - dp/ds\), the pressure is taken as linear along each original CFD panel. So when the solid splits a CFD panel into several edges, no extrapolation is needed.</p>
 <pre><code class="language-python">while elapsed&lt;dt:
     height=mass/(RHO_W*self.lengths)
     left,right=height[a],height[b]
@@ -181,61 +271,138 @@
     mass=mass-outgoing+incoming
 </code></pre>
       <div class="code-src">icing/nodal_phase.py, NodalBoundary.transport() (simplified)</div>
-      <p><code>advance_nodal_increment()</code> (<code>icing/nodal_increment.py</code>) calls this transport, then the coupled phase solve, in every thermal substep (5 ms in the RG-15 campaigns, <code>thermal_step</code> in the case files). It checks that film + ice + evaporation + runoff equals initial film + impingement to \(10^{-10}\).</p>
-      <p>When the wall changes shape, the film must follow. <code>film_remap.remap_surface_film()</code> transfers each old dual-cell inventory onto the new dual cells by the overlap of normalised panel arclength, with weights that sum to one for every donor, so mass and sensible energy are conserved exactly ("Film remap conservation audit failed" otherwise). Its docstring warns that this first-order projection can mix donor temperatures and is not a flow model.</p>
+      <p>The excerpt has one feature the panel path lacks: outlets. On an edge marked as an outlet, each side discharges only its own outward flux, and nothing crosses; the <a href="#exits">exits section</a> explains why. When the solver tracks sensible energy, the energy travels with the mass of the cell that gives the water away.</p>
+      <p>In every thermal substep (5&nbsp;ms in the RG-15 rime packages that used this path), the solver runs this transport and then the coupled phase solve. It then checks that film, ice, evaporation and runoff together equal the initial film plus impingement, to \(10^{-10}\).</p>
+      <p>When the wall changes shape, the film must follow. The solver hands each old dual cell's water to the new dual cells, in proportion to how much they overlap along the wall. The overlap is measured in arclength normalised along each panel. The weights for every donor sum to one, so mass and sensible energy are conserved exactly, and a failed audit stops the run. This first-order projection can mix water of different temperatures, and it is not a flow model.</p>
+      <div class="callout code"><div class="callout-title">Where it lives</div>
+        <p>Nodal path: <code>icing/nodal_phase.py: NodalBoundary.transport()</code>, called by <code>nodal_increment.advance_nodal_increment()</code> inside <code>nodal_coupling.advance_coupled_nodal_step()</code>. Loads: <code>nodal_loads.nodal_loads_from_snapshot()</code>. Film remap: <code>film_remap.remap_surface_film()</code>.</p></div>
 
       <h3>Verification of the nodal transport</h3>
-      <p>NODAL_RUNBACK_VERIFICATION.md records two independent checks against exact solutions of the thickness equation \(h_t + \partial_s[\tau h^2/(2\mu) + F h^3/(3\mu)] = 0\), on a periodic 4 m loop with 32 to 256 dual cells:</p>
-      <ul>
-        <li><strong>Smooth film</strong> solved by characteristics. Mean thickness errors fall by ratios 0.496, 0.499, 0.500 (shear case) and 0.507, 0.503, 0.501 (opposing shear and force) per doubling: first-order convergence, as predicted, with zero mass residual (<code>runs/nodal_runback_characteristics_001/report.json</code>).</li>
-        <li><strong>Wet patch advancing into dry wall</strong>, against the exact shock-and-rarefaction solution. L1 error ratios 0.698, 0.668, 0.502 (shear) and 0.655, 0.482, 0.583 (body force); mass residual at most \(2.8\times10^{-17}\) kg/m; the film stays non-negative and below its initial height (<code>runs/nodal_dry_front_001/report.json</code>).</li>
-      </ul>
-      <p>The document is clear about what these do not establish: contact-line physics, capillarity, freezing/runback splitting accuracy or realistic icing behaviour.</p>
+      <p>Does the nodal transport solve its own equations correctly? Two independent checks compare it with exact solutions of the thickness equation \(h_t + \partial_s[\tau h^2/(2\mu) + F h^3/(3\mu)] = 0\). Both run on a periodic loop 4&nbsp;m long, with 32 to 256 dual cells. Table 2 gives the error ratio each time the number of cells doubles.</p>
+      <div class="table-wrap"><table>
+        <caption>Table 2. Error ratios per doubling of the cell count (32 → 64 → 128 → 256).</caption>
+        <thead><tr><th>Test</th><th>Exact solution</th><th>Forcing</th><th>Error ratios</th></tr></thead>
+        <tbody>
+          <tr><td>Smooth film</td><td>characteristics</td><td>shear</td><td>0.496, 0.499, 0.500</td></tr>
+          <tr><td>Smooth film</td><td>characteristics</td><td>opposing shear and force</td><td>0.507, 0.503, 0.501</td></tr>
+          <tr><td>Wet patch on dry wall</td><td>shock and rarefaction</td><td>shear</td><td>0.698, 0.668, 0.502</td></tr>
+          <tr><td>Wet patch on dry wall</td><td>shock and rarefaction</td><td>body force</td><td>0.655, 0.482, 0.583</td></tr>
+        </tbody>
+      </table></div>
+      <p>A ratio of 0.5 per doubling means first-order convergence, as the scheme predicts. The smooth-film test loses no mass at all. In the wet-patch test, the mass residual is at most \(2.8\times10^{-17}\)&nbsp;kg/m, and the film stays non-negative and below its initial height. These checks do not cover contact lines, surface tension, the freezing/runback splitting or realistic icing.</p>
+      <details class="history"><summary>Evidence: verification records</summary>
+        <p>NODAL_RUNBACK_VERIFICATION.md. The smooth-film errors are mean thickness errors (<code>runs/nodal_runback_characteristics_001/report.json</code>); the wet-patch errors are L1 errors (<code>runs/nodal_dry_front_001/report.json</code>). The thermal substep is the campaign setting <code>thermal_step</code>. The remap audit raises "Film remap conservation audit failed"; its docstring warns about mixing donor temperatures.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="exits">Exits at sharp corners <span class="level advanced">Advanced</span></h2>
-      <p>A closed wall keeps all its water (Figure 4, ③). A real airfoil sheds water at its trailing edge. The solver models this with prescribed <strong>absorbing cuts</strong> (RUNBACK_EXITS.md). At a cut, each side discharges only its own outward lubrication flux, \(\max(q(h_a), 0)\) from one side and \(\max(-q(h_b), 0)\) from the other; no water crosses the cut and none enters from outside. The escaping water takes its sensible enthalpy with it, and both are recorded (<code>runoff_mass</code>, <code>runoff_energy</code>) so the ledgers still close.</p>
-      <p>On the glaze campaign path, <code>"outlet_panels": "sharp_corners"</code> finds the cuts automatically (<code>icing/runback_exits.py</code>). <code>corner_vertices()</code> marks convex vertices of the <em>clean</em> wall whose exterior turning angle is at least 60°; <code>sharp_corner_outlets()</code> cuts the two panels meeting at each such corner on the current surface, but only while the wall there is still clean (the vertex and both clean neighbours are present). Sharp features of the ice shape are never exits.</p>
+      <p>Where does water leave the wall? A closed wall keeps all its water (Figure 5, ③), but a real airfoil sheds water at its trailing edge. The solver models this with <strong>absorbing cuts</strong> at chosen panels. At a cut, each side discharges only its own outward flux: \(\max(q(h_a), 0)\) from one side and \(\max(-q(h_b), 0)\) from the other. No water crosses the cut, and none enters from outside. The escaping water takes its sensible heat with it. Both are booked as runoff, so the ledgers still close.</p>
+      <p>On the glaze path, the solver can find the cuts itself from the geometry. It looks for convex corners of the clean wall where the surface turns by at least 60°. It then cuts the two panels that meet at each such corner on the current wall. It does so only while the wall there is still clean, that is, while the corner and both of its clean neighbours are still in place. Sharp features of the ice shape are never exits.</p>
       <figure>
         <div class="frame"><img src="figures/film_exits.png" alt="Detected sharp corners of the clean RG-15 wall and the exit panels at the trailing-edge base"></div>
-        <figcaption><b>Figure 6.</b> Left: the clean RG-15 wall from the campaign's recorded clean surface (890 vertices) with the vertices <code>corner_vertices()</code> finds (red): the two corners of the 2 mm blunt trailing-edge base. Right: zoom on the base of the shot-6 surface. The exit panels returned by <code>sharp_corner_outlets()</code> are drawn thick green, with a red tick at each panel's midpoint, where the cut sits. Only the upper corner (clean vertex 0, dot) gets an exit. The lower corner (clean vertex 883, cross) is skipped: neither it nor its lower neighbour exists at its clean coordinates in the shot-6 surface, so <code>sharp_corner_outlets()</code> lists it under <code>skipped_clean_corners</code>. The campaign ledger records the same for shots 5 and 6 (<code>exit_corners</code> in <code>ice/summary.json</code> and <code>progress.json</code>), so in case 3.2 water reaching the lower base corner had no exit.</figcaption>
+        <figcaption><b>Figure 7.</b> Exit panels at the blunt trailing-edge base of the shot-6 wall.</figcaption>
       </figure>
+      <p>The inset of Figure 7 shows the clean RG-15 wall. The only corners the solver finds are the two corners of its 2&nbsp;mm blunt trailing-edge base. The main panel zooms in on that base in shot 6. Only the upper corner gets an exit, drawn as two thick green panels. The lower corner, marked with a cross, is skipped. Neither it nor its lower neighbour is still at its clean position on the shot-6 wall, so the solver does not count the wall there as clean. The campaign records show the same for shots 5 and 6. In case 3.2, water reaching the lower base corner therefore had no exit.</p>
       <div class="callout limits"><div class="callout-title">An exit is not a detachment law</div>
-        <p><code>runback_exits.py</code> states it plainly: the cut is "the quasi-steady limit in which everything that arrives is shed. It is not a force balance." For icing films the film Weber number \(\rho u^2 h/\sigma\) is of order \(10^{-4}\), so a film would not leave a corner by inertia; real shedding happens by pooling and intermittent stripping of beads. Water that should physically pool and freeze at the corner is removed instead. The basis in NASA's GlennICE SWIM study supports the lubrication profile, not this particular exit condition.</p></div>
+        <p>An exit sheds everything that arrives at it. That is a limiting case, not a force balance. For icing films, the film Weber number \(\rho u^2 h/\sigma\), which compares the film's momentum with surface tension \(\sigma\), is of order \(10^{-4}\). Such a film would not leave a corner by its own inertia. In reality, water pools at the corner and is stripped off as beads from time to time. The exit removes water that should physically pool and freeze at the corner. NASA's study of shallow-water icing models (SWIM) in GlennICE supports the lubrication profile, not this exit condition.</p></div>
+      <div class="callout code"><div class="callout-title">Where it lives</div>
+        <p>Cuts: <code>icing/runback_exits.py: corner_vertices(), sharp_corner_outlets()</code>, chosen with the glaze control <code>outlet_panels</code> (a list of panels, or <code>"sharp_corners"</code>).</p></div>
+      <details class="history"><summary>Evidence: sources for this section</summary>
+        <p>The cut condition is specified in RUNBACK_EXITS.md; the runoff is booked as <code>runoff_mass</code> and <code>runoff_energy</code>. The detachment discussion paraphrases the docstring of <code>runback_exits.py</code>. Case 3.2 uses <code>"outlet_panels": "sharp_corners"</code>; the default is no outlets. Figure 7: the clean surface recorded by the campaign (890 vertices) has corners at clean vertices 0 and 883; <code>sharp_corner_outlets()</code> lists 883 under <code>skipped_clean_corners</code>, and <code>exit_corners</code> in <code>ice/summary.json</code> and <code>progress.json</code> records the same for shots 5 and 6. Script <code>_build/fig_film.py</code>, <code>fig_exits()</code>.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="glaze">The glaze film: depth bins, air and breakup <span class="level advanced">Advanced</span></h2>
-      <p>The glaze campaigns (the phase-aware path of <a href="glaze.html">Step 10</a>) store water and ice in vertical <em>columns</em> on each wall node. Only the fully liquid part of a column that is open to the air, the "mobile cap", runs back: <code>phase_column_runback.transport_phase_columns()</code> keeps crusts and enclosed water in place and hands the cap to <code>profile_runback.transport_liquid_profile()</code>.</p>
+      <p>How do current campaigns handle the film? All of them, rime and glaze alike, run on the glaze path (<a href="glaze.html">Step 10</a>). It stores water and ice in vertical <em>columns</em> on each wall node. Only the fully liquid part of a column that is open to the air runs back; this is the <strong>mobile cap</strong>. Crusts and water enclosed under ice stay in place. The mobile cap goes to a depth-resolved transport.</p>
+
       <h3>Depth-resolved transport</h3>
-      <p><code>transport_liquid_profile()</code> splits the film into equal-mass depth bins (four in the RG-15 campaigns, <code>depth_cells</code>). Each bin moves with the integral of \(u(z)\) over its own height, so a counterflowing film (Figure 2, case C) sends its bottom bins one way and its top bins the other. Each bin carries its own sensible energy with its own donor mass. After each substep the bins are re-cut to equal mass conservatively (<code>_rebin()</code>). The time step is set by donor positivity: no bin may export more than 0.45 of its mass in one substep. PHYSICS_REVIEW.md ("Resolved-profile runback approximation") calls this a first-order layer model that can mix vertical structure; there is no vertical conduction or phase change inside the transport.</p>
-      <p>Two validity controls protect it on refined iced walls (PHYSICS_REVIEW.md, 2026-11-14), both used by case 3.2: <code>film_forcing_length: "design"</code> (the forcing filter above) and <code>film_inertial_limit: true</code>, which caps each donor's speed at the speed water could reach from rest under the work done over one edge, \(\sqrt{2W/\rho_w}\). For ordinary thin films the cap factor is exactly one; it only slows deep, pooled water, for which lubrication would predict hundreds of metres per second.</p>
+      <p>Why resolve the depth? In a counterflowing film (Figure 2, case C), the bottom of the film moves one way and the top the other. A single mean speed would hide that. So the solver splits the film into bins of equal mass, four in the RG-15 campaigns. Each bin moves with the mean of \(u(z)\) over its own height, and carries its own sensible energy with it (Figure 8).</p>
+      <figure>
+        <div class="frame diagram-frame">
+        <svg class="diagram" viewBox="0 0 800 260" role="img" aria-label="A film split into four equal-mass depth bins, each moving at the mean speed of the lubrication profile over its own height">
+          <defs>
+            <marker id="fb-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+            <marker id="fb-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"/></marker>
+          </defs>
+          <text x="150" y="45" class="d-muted">air</text>
+          <rect x="150" y="60" width="300" height="40" class="d-ok"/>
+          <rect x="150" y="100" width="300" height="40" class="d-ok"/>
+          <rect x="150" y="140" width="300" height="40" class="d-ok"/>
+          <rect x="150" y="180" width="300" height="40" class="d-ok"/>
+          <text x="300" y="85" text-anchor="middle" class="d-muted">bin 4</text>
+          <text x="300" y="125" text-anchor="middle" class="d-muted">bin 3</text>
+          <text x="300" y="165" text-anchor="middle" class="d-muted">bin 2</text>
+          <text x="300" y="205" text-anchor="middle" class="d-muted">bin 1</text>
+          <rect x="100" y="220" width="660" height="22" fill="#d9d4cb" stroke="var(--muted)"/>
+          <text x="430" y="236" text-anchor="middle" font-size="13" fill="#333" font-family="Inter, sans-serif">wall</text>
+          <line x1="600" y1="55" x2="600" y2="220" class="d-line" stroke-dasharray="4 4"/>
+          <path d="M600,220 L592.5,212 L586.4,204 L581.7,196 L578.5,188 L576.4,174 L577.6,164 L580.2,156 L589.7,140 L600,128.6 L614.8,116 L626,108 L668.4,84 L685.6,76 L704.1,68 L724,60" stroke="var(--accent)" stroke-width="2" fill="none" opacity="0.55"/>
+          <line x1="600" y1="200" x2="585" y2="200" stroke="var(--warm)" stroke-width="2.4" marker-end="url(#fb-w)"/>
+          <line x1="600" y1="160" x2="580" y2="160" stroke="var(--warm)" stroke-width="2.4" marker-end="url(#fb-w)"/>
+          <line x1="600" y1="120" x2="611" y2="120" class="d-arrow" marker-end="url(#fb-a)"/>
+          <line x1="600" y1="80" x2="678" y2="80" class="d-arrow" marker-end="url(#fb-a)"/>
+          <text x="728" y="62" class="d-muted">u(z)</text>
+          <text x="604" y="48" class="d-muted">u = 0</text>
+        </svg>
+        </div>
+        <figcaption><b>Figure 8.</b> A counterflowing film split into four equal-mass bins, each moving at its own mean speed.</figcaption>
+      </figure>
+      <p>In Figure 8 the faint curve is the velocity profile of a film like case C. The arrows are the bins' mean speeds. The two lower bins move backwards and the two upper bins forwards, the top one fastest. After each substep the solver re-cuts the bins to equal mass, conserving mass and energy. The time step keeps every donor positive: no bin may give away more than 0.45 of its mass in one substep. This is a first-order layer model that can mix the vertical structure. There is no heat conduction or phase change inside the transport itself.</p>
+      <p>Two optional controls protect this transport on refined iced walls; both are off by default, and case 3.2 switches both on. The first is the forcing filter described <a href="#rg15">above</a>. The second caps each donor's speed. Over one edge, the applied forces do a limited amount of work \(W\) per volume of water. Water entering the edge at rest therefore cannot leave it faster than \(\sqrt{2W/\rho_w}\). For ordinary thin films this cap changes nothing. It slows only deep, pooled water, for which lubrication would predict hundreds of metres per second.</p>
+      <div class="callout code"><div class="callout-title">Where it lives</div>
+        <p>Glaze path: <code>icing/phase_column_runback.py: transport_phase_columns()</code> picks the mobile cap; <code>profile_runback.transport_liquid_profile()</code> moves the bins. Air coupling: <code>icing/film_air.py</code>. Breakup: <code>icing/film_breakup.py</code>.</p></div>
+      <details class="history"><summary>Background: names and reasoning</summary>
+        <p>The number of bins is the glaze control <code>depth_cells</code> (4 by default); the re-cut is <code>_rebin()</code>. PHYSICS_REVIEW.md ("Resolved-profile runback approximation") calls the bins a first-order layer model. The two controls are <code>film_forcing_length: "design"</code> and <code>film_inertial_limit: true</code> (PHYSICS_REVIEW.md, 2026-11-14). The speed bound uses \(W = (|F| + |\tau|/h)L\) over an edge of length \(L\); the profile is scaled by \(\min(1, \sqrt{2W/\rho_w}/u_\text{surface})\). Without it, 0.77&nbsp;mm of water on 79&nbsp;µm cells in glz7_31 shot 5 moved at a predicted 537&nbsp;m/s.</p>
+      </details>
 
       <h3>Where the film really is</h3>
+      <p>Where does the liquid sit in a real glaze run? Figure 9 shows the saved state of case 3.2 at 926&nbsp;s, during shot 6.</p>
       <figure class="wide">
         <div class="frame"><img src="figures/film_glaze_state.png" alt="Liquid film rows on the iced RG-15 leading edge from the saved glaze state"></div>
-        <figcaption><b>Figure 7.</b> Saved glaze state of case 3.2 at t = 926 s (shot 6, <code>results_32/shot_06/ice/slot_0/history.json</code>; the liquid is computed with <code>PhaseColumns.phase()</code>). Left: clean RG-15 (grey) and the iced wall (blue), with the wall nodes that hold liquid coloured by film thickness. Right: liquid film thickness per wall node. 48 of 1039 wall nodes hold liquid, 3.0 × 10<sup>−4</sup> kg/m in total. 34 of them carry less than 10 µm, a thin film spread over the lower side of the stagnation region. Further back, about 9 to 12 mm along the lower surface, the water stands up to 162 µm deep. The shot-6 wall shear of Figure 3 changes sign near 9.3 mm (positive before, negative after), so the air drives water into this band from both sides: the convergence that PHYSICS_REVIEW.md (2026-11-14, diagnostic D1) identified as the cause of runback pooling.</figcaption>
+        <figcaption><b>Figure 9.</b> Liquid film on the iced RG-15 leading edge in the saved glaze state of case 3.2.</figcaption>
       </figure>
+      <p>The left panel shows the clean airfoil (grey), the iced wall (blue) and the wet wall nodes, coloured by film thickness. Only 48 of 1,039 wall nodes hold liquid, \(3.0\times10^{-4}\)&nbsp;kg/m in all. Most of them, 34, carry less than 10&nbsp;µm ①. That is a thin film spread over the lower side of the stagnation region.</p>
+      <p>Further back, about 9 to 12&nbsp;mm along the lower surface, the water stands up to 162&nbsp;µm deep ②. The shot-6 wall shear in Figure 3 changes sign near 9.3&nbsp;mm, positive before and negative after. So the air drives water into this band from both sides. This convergence is what makes runback water pool.</p>
+      <details class="history"><summary>Evidence: data for Figure 9</summary>
+        <p>Data: <code>runs/nibi/glz81_32/package/results_32/shot_06/ice/slot_0/history.json</code>; liquid computed with <code>PhaseColumns.phase()</code>. The link between shear convergence and pooling is diagnostic D1 of PHYSICS_REVIEW.md (2026-11-14). Script <code>_build/fig_film.py</code>, <code>fig_glaze_state()</code>.</p>
+      </details>
 
       <h3>Film in the air's inner layer, and stripping</h3>
-      <p>The basic model applies the CFD <em>wall</em> shear to the film surface. <code>film_air.py</code> (opt-in <code>film_air_coupling</code>, on in case 3.2) refines this with three statements from its docstring. First, near the wall the air's shear stress varies as \(\tau(y) = \tau_w + y\,dp/ds\), so the stress on a film of depth \(h\) is \(\tau(h)\), not \(\tau_w\). At a separation point, where \(\tau_w = 0\), this gives a net downstream flux \(q/\rho_w = (dp/ds)\,h^3/(6\mu_w)\) instead of none. Second, that law is used only up to a cap height where it stops being valid (velocity maximum, edge speed, or backflow without adverse gradient). Third, water standing up into fast air is torn off where the height Weber number \(\rho_\text{air}\,u(h)^2 h/\sigma\) exceeds 2. The number 2 comes from a pressure balance with an assumed crest shape and is "known only to a factor of a few"; <code>strip_weber</code> is exposed so the sensitivity can be tested.</p>
+      <p>The basic model applies the CFD wall shear to the film's surface. An optional air-coupling model refines this in three ways; it is off by default and on in case 3.2.</p>
+      <ul>
+        <li><strong>Shear at the film's height.</strong> Near the wall, the air's shear stress varies as \(\tau(y) = \tau_w + y\,dp/ds\). So the stress on a film of depth \(h\) is \(\tau(h)\), not the wall value \(\tau_w\). At a separation point, where \(\tau_w = 0\), this gives a net downstream flux \(q/\rho_w = (dp/ds)\,h^3/(6\mu)\) instead of none.</li>
+        <li><strong>A validity cap.</strong> The model uses that law only up to a height where it stops being valid: the velocity maximum, the edge speed, or backflow without an adverse gradient.</li>
+        <li><strong>Stripping.</strong> Water standing up into fast air is torn off where the height Weber number \(\rho_\text{air}\,u(h)^2 h/\sigma\) exceeds 2. Here \(u(h)\) is the air speed at the film's height.</li>
+      </ul>
+      <p>The threshold of 2 comes from a pressure balance with an assumed crest shape, so it is known only to within a factor of a few. You can change it to test the sensitivity.</p>
 
       <h3>Breakup into rivulets</h3>
-      <p><code>film_breakup.py</code> implements the minimum-total-energy (MTE) criterion: a film breaks into rivulets when a rivulet pattern carrying the same flow has lower kinetic plus surface energy. The critical thickness falls with shear as \(\tau^{-2/3}\). It is opt-in and off in case 3.2, because Gosset (2017) found MTE thresholds well above films that were observed to stay continuous on a NACA 0012 (GLAZE_SWIM.md).</p>
+      <p>A film can also break into <strong>rivulets</strong>: separate streams with dry wall between them. The solver offers the minimum-total-energy (MTE) criterion for this. A film breaks up when a rivulet pattern carrying the same flow has lower kinetic plus surface energy. That happens below a critical thickness, which falls with shear as \(\tau^{-2/3}\). The criterion is optional and off in case 3.2. Films measured on a NACA 0012 airfoil stayed continuous where MTE predicts rivulets (Gosset, 2017).</p>
       <figure>
         <div class="frame"><img src="figures/film_thresholds.png" alt="MTE breakup thickness and aerodynamic stripping depth versus shear, compared with real film thickness"></div>
-        <figcaption><b>Figure 8.</b> Thresholds computed with the real code: <code>FilmBreakup.critical_thickness()</code> for three contact angles (orange) and <code>AirInnerLayer.strip_depth()</code> for zero pressure gradient and two edge speeds (blue). At 5 Pa the MTE threshold is 210 µm for a 45° contact angle; the stripping depth is 185 µm at 25 m/s. Both lie one to two orders of magnitude above the thin film that covers most wet rows of the saved glaze state (green band), so neither mechanism acts on an ordinary glaze film. The deepest pool of that state (162 µm, dash-dot) is of the same order as both thresholds: they matter exactly where water pools, as at separation lines. At 25 m/s and above about 2 Pa the stripping depth is the edge-speed limit \(2\sigma/(
-ho_\text{air}U_e^2)\), independent of shear.</figcaption>
+        <figcaption><b>Figure 10.</b> Breakup and stripping thresholds against shear, compared with the real glaze film.</figcaption>
       </figure>
+      <p>Figure 10 puts both thresholds next to the film of Figure 9. The shaded band, the thin film on most wet nodes, lies one to two orders of magnitude below both sets of curves. Stripping removes only water that stands above its curve, so it leaves an ordinary glaze film alone. MTE works the other way round: it predicts rivulets for films thinner than its curve. It predicts rivulets for nearly every thin wet node, the kind of prediction the NACA 0012 measurements contradict.</p>
+      <p>The deepest pool, 162&nbsp;µm, is of the same order as both thresholds. So both mechanisms matter exactly where water pools, as at separation lines. At 5&nbsp;Pa, for example, the MTE threshold is 210&nbsp;µm for a 45° contact angle. The stripping depth there is 185&nbsp;µm at an edge speed of 25&nbsp;m/s. Above about 2&nbsp;Pa at that speed, the stripping depth no longer depends on shear. It is then set by the edge speed \(U_e\) alone, as \(2\sigma/(\rho_\text{air}U_e^2)\).</p>
+      <details class="history"><summary>Evidence: sources for the air and breakup models</summary>
+        <p>The three statements, the caps and the range of 1 to 12 are from the docstring of <code>film_air.py</code>; the controls are <code>film_air_coupling</code> (default <code>null</code>; case 3.2 uses <code>{}</code>, which means <code>interfacial_shear: true</code>, <code>strip_weber: 2</code>). The MTE criterion follows Gosset (EUCASS 2017-482); the evidence on the NACA 0012 films of Zhang et al. is in GLAZE_SWIM.md and the docstring of <code>film_breakup.py</code>. The control is <code>film_breakup</code> (default <code>null</code>). Figure 10 uses <code>FilmBreakup.critical_thickness()</code> and <code>AirInnerLayer.strip_depth()</code>; script <code>_build/fig_film.py</code>, <code>fig_thresholds()</code>.</p>
+      </details>
 
       <h3>Freezing inside the film</h3>
-      <p>How the glaze columns freeze from the wall upward is the subject of <a href="glaze.html">Step 10</a>. For orientation: <code>liquid_freezing.freeze_liquid_columns()</code> withdraws liquid from the bottom up for a given heat budget; <code>film_thermal_freezing.advance_film_thermal_freezing()</code> connects liquid-column conduction and solid contact to that withdrawal and to conforming ice growth; and the campaign setting <code>film_ice_settling</code> places ice formed inside the film at its base, the Messinger/SWIM assumption that ice grows under a flowing film (GLAZE_SWIM.md, "Sharp basal freezing front").</p>
+      <p>How the columns freeze is the subject of <a href="glaze.html">Step 10</a>. In brief, freezing withdraws liquid from the bottom of a column upward. Ice that forms inside a running film settles at the film's base, the usual assumption of Messinger- and SWIM-type models.</p>
+      <details class="history"><summary>Background: where freezing lives</summary>
+        <p><code>liquid_freezing.freeze_liquid_columns()</code> withdraws liquid bottom-up; <code>film_thermal_freezing.advance_film_thermal_freezing()</code> connects liquid conduction and solid contact to it and to conforming ice growth. Settling is the glaze control <code>film_ice_settling</code> (on by default); see GLAZE_SWIM.md, "Sharp basal freezing front".</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="limits">Assumptions and limits <span class="level advanced">Advanced</span></h2>
       <div class="callout limits"><div class="callout-title">Assumptions and limits</div>
         <ul>
-          <li><strong>Lubrication.</strong> Valid for thin, slow films whose forcing varies over lengths much larger than the film depth. No inertia (except the opt-in speed cap), no surface tension or capillary levelling, no contact angle, no contact-line physics.</li>
-          <li><strong>First order.</strong> The Rusanov scheme is first order in space; the transport/freezing splitting is first order in time. Verification shows the expected first-order convergence, not more.</li>
-          <li><strong>Closed wall by default.</strong> Without exits, water stays on the wall (no shedding). Exits are prescribed absorbing cuts, not a detachment prediction; stripped water is not tracked further (no re-impingement).</li>
-          <li><strong>Constant water properties</strong> (viscosity of water near 0 °C) and no mechanical work or viscous heating in the thermal balance (MODELS.md).</li>
-          <li><strong>Rivulets</strong>: the MTE closure is unvalidated for sheared films and off by default.</li>
+          <li><strong>Lubrication.</strong> Valid for thin, slow films whose forcing varies over lengths much larger than the film depth. No inertia (except the optional speed cap), no surface tension or capillary levelling, no contact angle and no contact-line physics.</li>
+          <li><strong>First order.</strong> The Rusanov scheme is first order in space, and splitting transport from freezing is first order in time. Verification shows the expected first-order convergence, not more.</li>
+          <li><strong>Closed wall by default.</strong> Without exits, all water stays on the wall. Exits are prescribed absorbing cuts, not a prediction of detachment. Stripped water is not tracked further, so it cannot hit the wall again downstream.</li>
+          <li><strong>Constant water properties</strong>, with the viscosity of water near 0&nbsp;°C. The thermal balance leaves out the work done by pressure and shear and the heat from viscous friction.</li>
+          <li><strong>Rivulets.</strong> The MTE criterion is not validated for sheared films and is off by default.</li>
           <li><strong>Verified, not validated.</strong> The transport converges to exact solutions of its own equations. Whether the real film on an iced RG-15 behaves like this has not been tested against experiment.</li>
         </ul></div>
     </article>

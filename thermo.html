@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -20,7 +20,7 @@
     <article class="content">
       <div class="kicker">Step 5 · One icing cycle</div>
       <h1>The freezing energy balance</h1>
-      <p class="lede">Droplets have hit the wall (Step 4). Now the solver decides, panel by panel, how much of that water freezes, how much stays liquid and runs back, and how warm the surface gets. This one energy balance is what separates rime from glaze ice.</p>
+      <p class="lede">Droplets have hit the wall (Step 4). Now the solver decides, panel by panel, how much of that water freezes, how much stays liquid and runs back, and how warm the surface gets. This one energy balance is what separates rime from glaze. By the end of the page you will know each term of the balance, how the solver chooses between rime and glaze, and where the cold model stops.</p>
 
       <div class="toc"><strong>On this page</strong>
         <ol>
@@ -39,131 +39,233 @@
         </ol>
       </div>
 
+      <!-- ============================================================ -->
       <h2 id="idea">A box on the wall <span class="level basic">Basic</span></h2>
-      <p>Think of one small piece of the wing surface, one <em>panel</em> of the wall polygon. Draw an imaginary box around it, thin enough to hold only the surface layer: the water film, if there is one, and the ice that forms during the time step. This box is the <em>control volume</em>. The solver keeps two ledgers for it: one for water mass, one for energy. Everything that enters must either stay, change phase, or leave.</p>
-      <p>This idea is old. It is usually called the <strong>Messinger model</strong>, after the 1953 analysis of an unheated surface in icing. The solver's own description of it is a "quasi-steady Messinger energy closure" (<code>icing/thermo.py</code>, module docstring). <em>Quasi-steady</em> means the box has no heat storage of its own: in each short time step, heat in equals heat out.</p>
+      <p>What decides whether a droplet freezes where it lands? Think of one small piece of the wing surface, one <em>panel</em> of the wall polygon. Draw an imaginary box around it, just thick enough to hold the water film and the ice that forms during the time step. This box is the <em>control volume</em>. The solver keeps two ledgers for it, one for water mass and one for energy. Everything that enters must stay, change phase or leave.</p>
+      <p>The idea goes back to Messinger's 1953 analysis of an unheated surface in icing, and icing codes still call it the <strong>Messinger model</strong>. The solver uses a <em>quasi-steady</em> form: the box stores no heat of its own, so in each short time step the heat in equals the heat out.</p>
 
       <figure>
         <div class="frame diagram-frame">
-        <svg class="diagram" viewBox="0 0 800 430" role="img" aria-label="Control volume on one wall panel with mass and energy arrows">
+        <svg class="diagram" viewBox="0 0 800 400" role="img" aria-label="Control volume on one wall panel with mass and energy arrows">
           <defs>
             <marker id="tm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
             <marker id="tm-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"/></marker>
             <marker id="tm-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker>
           </defs>
-          <rect x="60" y="300" width="680" height="70" fill="#d9d4cb" stroke="var(--muted)" stroke-width="1"/>
-          <text x="400" y="345" text-anchor="middle" font-size="14" fill="#333" font-family="Inter, sans-serif">substrate or existing ice</text>
+          <rect x="60" y="300" width="680" height="60" class="d-box"/>
+          <text x="400" y="336" text-anchor="middle" class="d-muted">substrate or older ice</text>
           <rect x="230" y="270" width="340" height="30" class="d-accent"/>
-          <text x="400" y="290" text-anchor="middle" class="d-text">new ice ṁ_ice</text>
+          <text x="400" y="290" text-anchor="middle" class="d-text">⑦ new ice</text>
           <path d="M60,262 C 150,258 200,252 230,250 L 570,250 C 610,252 680,258 740,262 L740,270 L60,270 Z" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5"/>
-          <text x="400" y="264" text-anchor="middle" class="d-muted">film at Tm (glaze only)</text>
+          <text x="400" y="264" text-anchor="middle" class="d-muted">film at Tm</text>
           <rect x="230" y="175" width="340" height="140" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-dasharray="7 5"/>
-          <text x="238" y="194" class="d-muted">control volume = one panel, length L</text>
-          <line x1="300" y1="40" x2="330" y2="172" class="d-arrow" marker-end="url(#tm-a)"/>
-          <circle cx="297" cy="30" r="5" fill="var(--accent)"/>
-          <text x="40" y="52" class="d-text">① impinging water ṁ_imp</text>
-          <text x="40" y="70" class="d-muted">sensible ṁ c_w (T_d − T_m), negative</text>
-          <text x="40" y="88" class="d-muted">plus impact kinetic energy</text>
+          <text x="238" y="194" class="d-muted">control volume</text>
+          <line x1="300" y1="50" x2="330" y2="172" class="d-arrow" marker-end="url(#tm-a)"/>
+          <circle cx="297" cy="40" r="5" fill="var(--accent)"/>
+          <text x="150" y="44" class="d-text">① droplets</text>
           <line x1="430" y1="172" x2="430" y2="70" stroke="var(--warm)" stroke-width="2" marker-end="url(#tm-w)"/>
-          <text x="440" y="44" class="d-text">② convection h (T_s − T_rec)</text>
-          <text x="440" y="62" class="d-muted">T_rec = T_∞ + r U²/(2 c_p)</text>
+          <text x="440" y="60" class="d-text">② convection</text>
           <path d="M520,172 C 530,140 515,120 540,100" stroke="var(--warm)" stroke-width="2" fill="none" stroke-dasharray="4 3" marker-end="url(#tm-w)"/>
-          <text x="552" y="112" class="d-text">③ evaporation ṁ_ev</text>
-          <text x="552" y="130" class="d-muted">carries L_v + c_v (T_s − T_m)</text>
+          <text x="552" y="108" class="d-text">③ evaporation</text>
           <line x1="120" y1="232" x2="226" y2="232" stroke="var(--ok)" stroke-width="2.4" marker-end="url(#tm-g)"/>
           <text x="66" y="220" class="d-text">④ runback in</text>
           <line x1="574" y1="232" x2="690" y2="232" stroke="var(--ok)" stroke-width="2.4" marker-end="url(#tm-g)"/>
           <text x="600" y="220" class="d-text">⑤ runback out</text>
-          <line x1="300" y1="318" x2="300" y2="400" stroke="var(--warm)" stroke-width="2" marker-end="url(#tm-w)"/>
-          <text x="312" y="392" class="d-text">⑥ conduction into the solid, q_sub</text>
-          <text x="585" y="290" class="d-text">⑦ latent heat</text>
-          <text x="312" y="418" class="d-muted">⑦ new ice leaves the box with enthalpy −L_f + c_i (T_s − T_m)</text>
+          <line x1="300" y1="318" x2="300" y2="390" stroke="var(--warm)" stroke-width="2" marker-end="url(#tm-w)"/>
+          <text x="312" y="386" class="d-text">⑥ conduction</text>
         </svg>
         </div>
-        <figcaption><b>Figure 1.</b> The control volume on one wall panel. Mass enters with the droplets ① and with water running back from the upstream neighbour ④. It leaves as ice ⑦, as vapour ③, or as runback to the downstream neighbour ⑤; whatever remains is the film. Energy leaves by convection ② (with the air's recovery heating counted inside it), with the vapour ③ and by conduction into the solid ⑥. Freezing ⑦ releases latent heat. Runback ④⑤ is the subject of <a href="film.html">Step 6</a>; the solid ⑥ of <a href="solid.html">Step 7</a>.</figcaption>
+        <figcaption><b>Figure 1.</b> The control volume on one wall panel, with its flows of water and heat.</figcaption>
       </figure>
 
-      <div class="callout plain"><div class="callout-title">In plain words</div>
-        <p>Freezing water releases heat. The air carries heat away. If the air can take away all the heat that freezing releases, all the water freezes on the spot: that is <strong>rime</strong>. If not, only part of it freezes and the rest stays liquid at 0 °C and is blown back along the surface: that is <strong>glaze</strong>. The energy balance on each panel decides which.</p></div>
+      <p>Figure 1 shows the box. Water enters with the droplets ① and with runback from the upstream neighbour ④. It leaves as new ice ⑦, as vapour ③, or as runback to the downstream neighbour ⑤. Whatever remains is the film. Heat leaves by convection to the air ② and by conduction into the solid below ⑥, and the vapour carries heat away with it. Freezing ⑦ releases latent heat into the box. Runback is the subject of <a href="film.html">Step 6</a>, and the solid that of <a href="solid.html">Step 7</a>.</p>
 
+      <div class="callout plain"><div class="callout-title">In plain words</div>
+        <p>Freezing water releases heat, and the air carries heat away. If the air can remove all the heat that freezing releases, all the water freezes on the spot: that is <strong>rime</strong>. If not, only part of it freezes, and the rest stays liquid at 0&nbsp;°C and is blown back along the surface: that is <strong>glaze</strong>. The energy balance on each panel decides which.</p></div>
+
+      <!-- ============================================================ -->
       <h2 id="mass">The mass balance <span class="level basic">Basic</span></h2>
-      <p>Water arrives in two ways: droplets hit the panel, and liquid runs in from a neighbour. It can leave in three: it freezes, it evaporates, or it runs on. The rest stays as film. In symbols, over one time step and per metre of span (all masses are kg/m, because the solver is two-dimensional):</p>
+      <p>Where can the water go? It arrives in two ways: droplets hit the panel, and liquid runs in from a neighbour. It leaves in three: it freezes, it evaporates, or it runs on. The rest stays as film. The solver is two-dimensional, so all masses are per metre of span (kg/m). Over one time step the balance is</p>
       $$ M_\text{film,old} + M_\text{imp} + M_\text{in} = M_\text{ice} + M_\text{film,new} + M_\text{ev} + M_\text{out}. $$
-      <p>The local phase solve only sees the water that is already on the panel. The solver calls that <code>available</code>: old film (after transport) plus the new impingement. It then splits it three ways, as MODELS.md writes it:</p>
+      <p>The local phase solve sees only the water already on the panel: the old film after transport, plus the new impingement. It splits this <em>available</em> water three ways:</p>
       $$ M_\text{available} = M_\text{ice} + M_\text{film} + M_\text{evaporated}. $$
-      <p>Every panel is checked after each call. <code>accrete()</code> in <code>icing/thermo.py</code> raises an error if <em>supplied = ice + final film + evaporation + outgoing runback</em> fails on any panel by more than \(10^{-10}\) of the total water ("Local surface-water ledger did not close"). The same holds for the whole wall.</p>
+      <p>After each call the solver checks every panel and the whole wall. The water supplied must equal the ice, the final film, the evaporation and the outgoing runback, to within \(10^{-10}\) of the total water. If it does not, the solver stops with an error.</p>
 
       <h3>Freezing fraction</h3>
-      <p>The classic summary number is the <strong>freezing fraction</strong> \(n\): the share of incoming water that freezes. The code defines it in <code>accrete()</code> as</p>
-      $$ n = \frac{M_\text{ice}}{M_\text{film,old} + M_\text{imp} + M_\text{in}} , $$
-      <p>new ice divided by everything supplied to the panel during the increment, counting gross incoming runback (<code>ThermalResult.freezing_fraction</code>). MODELS.md notes that this becomes the usual freezing fraction in steady conditions, but while film is still being stored it depends on the length of the observation interval. \(n = 1\) is rime. \(0 &lt; n &lt; 1\) is glaze. Evaporation makes \(n\) slightly less than 1 even when no liquid is left, because evaporated water never becomes ice.</p>
+      <p>The classic summary number is the <strong>freezing fraction</strong> \(n\): the share of the supplied water that freezes.</p>
+      $$ n = \frac{M_\text{ice}}{M_\text{film,old} + M_\text{imp} + M_\text{in}} $$
+      <p>The supply includes all incoming runback. In steady conditions this is the usual freezing fraction; while film builds up, it also depends on the interval length. A value \(n = 1\) means rime, and \(0 &lt; n &lt; 1\) means glaze. Evaporation keeps \(n\) slightly below 1 even when no liquid is left, because evaporated water never becomes ice.</p>
+      <details class="history"><summary>Evidence: names and sources for this section</summary>
+        <p>The available water is <code>available</code> in <code>accrete()</code> (<code>icing/thermo.py</code>); the three-way split is written this way in MODELS.md. The ledger check raises "Local surface-water ledger did not close". The freezing fraction is <code>ThermalResult.freezing_fraction</code>; MODELS.md notes its dependence on the observation interval while film is stored.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="energy">The energy terms <span class="level basic">Basic</span></h2>
-      <p>To add up energies of water, ice and vapour, you need a common zero. The solver takes <strong>liquid water at the melting temperature</strong> \(T_m = 273.15\) K as zero enthalpy. PHYSICS_REVIEW.md (section "Governing thermal balance") states this rule for the whole project. Relative to that reference:</p>
+      <p>How do you add up the energies of water, ice and vapour? You need a common zero. The solver takes <strong>liquid water at the melting temperature</strong> \(T_m = 273.15\) K as zero enthalpy, and the whole project uses the same zero. Relative to it:</p>
       <div class="table-wrap"><table>
         <tr><th>Phase</th><th>Specific enthalpy (J/kg)</th><th>Meaning</th></tr>
         <tr><td>liquid water</td><td>\(c_w (T - T_m)\)</td><td>negative for supercooled droplets</td></tr>
         <tr><td>ice</td><td>\(-L_f + c_i (T - T_m)\)</td><td>freezing removes \(L_f\); colder ice even less</td></tr>
         <tr><td>vapour</td><td>\(L_v + c_v (T - T_m)\)</td><td>evaporation must supply \(L_v\)</td></tr>
       </table></div>
-      <p>The constants sit at the top of <code>icing/thermo.py</code>: \(L_f = 333\,700\) J/kg, \(L_v = 2.501\times10^6\) J/kg, \(c_w = 4180\), \(c_i = 2100\), \(c_v = 1870\) J/(kg K), \(c_{p,\text{air}} = 1005\) J/(kg K), and \(T_m = 273.15\) K.</p>
-      <p>With this zero, the balance in MODELS.md reads</p>
+      <p>The solver uses these constants:</p>
+      <div class="table-wrap"><table>
+        <tr><th>Symbol</th><th>Quantity</th><th>Value</th></tr>
+        <tr><td>\(L_f\)</td><td>latent heat of fusion</td><td>333&nbsp;700 J/kg</td></tr>
+        <tr><td>\(L_v\)</td><td>latent heat of vaporisation</td><td>\(2.501\times10^6\) J/kg</td></tr>
+        <tr><td>\(c_w,\ c_i,\ c_v\)</td><td>specific heat of water, ice, vapour</td><td>4180, 2100, 1870 J/(kg K)</td></tr>
+        <tr><td>\(c_p\)</td><td>specific heat of air</td><td>1005 J/(kg K)</td></tr>
+      </table></div>
+      <p>With this zero, the energy balance of the box reads</p>
       $$ \underbrace{E_\text{drop} + E_\text{kinetic}}_\text{sources} = Q_\text{convection} + Q_\text{substrate} + E_\text{evaporated} + E_\text{ice} $$
-      <p>with \(E_\text{ice} = M_\text{ice}\,[-L_f + c_i(T_s - T_m)]\) and \(E_\text{evaporated} = M_\text{ev}\,[L_v + c_v(T_s - T_m)]\). Since \(E_\text{ice}\) is negative, freezing acts as a heat source for the box. One by one:</p>
+      <p>with \(E_\text{ice} = M_\text{ice}\,[-L_f + c_i(T_s - T_m)]\) and \(E_\text{evaporated} = M_\text{ev}\,[L_v + c_v(T_s - T_m)]\), where \(T_s\) is the surface temperature. Because \(E_\text{ice}\) is negative, freezing acts as a heat source for the box. The terms one by one:</p>
       <ul>
-        <li><strong>Droplet sensible heat</strong> \(M_\text{imp}\,c_w (T_d - T_m)\). Supercooled droplets arrive colder than \(T_m\), so this is negative: the panel must warm them up to 0 °C.</li>
-        <li><strong>Impact kinetic energy</strong>. The droplet tracker delivers it per panel (<code>kinetic_rate</code> in <code>collect/forcing.npz</code>), computed from the actual impact speed, not the free-stream speed.</li>
-        <li><strong>Convection</strong> \(h\,L\,\Delta t\,(T_s - T_\text{rec})\). \(h\) is the heat-transfer coefficient from the CFD (<a href="airflow.html">Step 3</a>). \(T_\text{rec} = T_\infty + r U_\infty^2/(2c_p)\) is the recovery temperature with \(r = 0.85\) (<code>ThermalEnvironment.recovery_temperature</code>). The \(r U^2/2c_p\) part is air heating by friction near the wall.</li>
-        <li><strong>Evaporation</strong> mass \(M_\text{ev}\) from a Lewis-analogy law (see <a href="#vapor">below</a>), leaving with vapour enthalpy.</li>
-        <li><strong>Substrate</strong> heat \(Q_\text{sub}\): zero by default on the panel path, a fixed conductance if asked for, or a real conduction solve on the nodal path (<a href="#nodal">below</a>).</li>
-        <li><strong>Latent heat</strong>, hidden inside \(E_\text{ice}\): each kilogram that freezes gives \(L_f\), plus \(c_i(T_m - T_s)\) if the new ice cools below \(T_m\).</li>
+        <li><strong>Droplet sensible heat</strong>, \(M_\text{imp}\,c_w (T_d - T_m)\). Supercooled droplets arrive colder than \(T_m\), so this term is negative: the panel must warm them to 0&nbsp;°C.</li>
+        <li><strong>Impact kinetic energy</strong>, from each droplet's actual impact speed, delivered per panel by the droplet tracker.</li>
+        <li><strong>Convection</strong>, \(h\,L\,\Delta t\,(T_s - T_\text{rec})\), for a panel of length \(L\) over a step \(\Delta t\). Here \(h\) is the heat-transfer coefficient (HTC) from the computational fluid dynamics (CFD) solution of <a href="airflow.html">Step 3</a>. \(T_\text{rec} = T_\infty + r U_\infty^2/(2c_p)\) is the recovery temperature, with recovery factor \(r = 0.85\). Its second part accounts for friction heating the air near the wall.</li>
+        <li><strong>Evaporation</strong> mass \(M_\text{ev}\), from the heat and mass transfer analogy (<a href="#vapor">below</a>). It leaves with the vapour enthalpy.</li>
+        <li><strong>Substrate</strong> heat \(Q_\text{sub}\). It is zero by default on the panel path, a fixed conductance if you ask for one, or a full conduction solve on the nodal path (<a href="#nodal">below</a>).</li>
+        <li><strong>Latent heat</strong>, hidden inside \(E_\text{ice}\). Each kilogram that freezes releases \(L_f\), plus \(c_i(T_m - T_s)\) if the new ice cools below \(T_m\).</li>
       </ul>
 
       <div class="callout why"><div class="callout-title">Why a single enthalpy reference</div>
-        <p>With one zero for all phases, evaporating ice automatically costs \(L_v + L_f\) and freezing automatically gives \(L_f\); no separate "phase switch" is needed. PHYSICS_REVIEW.md (2026-11-06 entry) records exactly this: "evaporating ice costs about Lv+Lf per kg without a separate switch". It also makes the energy ledgers of different modules add up, because they all use the same zero.</p></div>
+        <p>With one zero for all phases, evaporating ice automatically costs \(L_v + L_f\) per kilogram, and freezing automatically gives \(L_f\). No separate phase switch is needed. The shared zero also makes the energy ledgers of different modules add up.</p></div>
+      <details class="history"><summary>Evidence: names and sources for this section</summary>
+        <p>The constants are defined at the top of <code>icing/thermo.py</code> (<code>TM</code>, <code>LF</code>, <code>LV</code>, <code>CW</code>, <code>CI</code>, <code>CVAP</code>, <code>CP_AIR</code>). The reference is stated in PHYSICS_REVIEW.md, section "Governing thermal balance"; the observation about evaporating ice is in its 2026-11-05 review follow-ups. The impact energy is <code>kinetic_rate</code> in <code>collect/forcing.npz</code>. The recovery temperature is <code>ThermalEnvironment.recovery_temperature</code>. The balance is written in this form in MODELS.md.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="budget">A real panel: where the heat goes <span class="level intermediate">Intermediate</span></h2>
-      <p>To see the sizes of these terms, take the panel with the largest impingement on the real iced RG-15 airfoil: campaign <code>glz81_32</code> (IPW-2 case 3.2), shot 6. Its forcing comes from the saved files <code>results_32/shot_06/collect/forcing.npz</code> and <code>flow/surface_flow.vtu</code>, read with the same <code>wall_fields()</code> call the campaign uses. On that panel the heat-transfer coefficient is 257 W/(m² K) and the droplets bring 10.3 g/(m² s) of water (collection efficiency about 0.79 at 25 m/s and 0.52 g/m³). The script then calls <code>thermo.phase_cell()</code> for one second with only the panel's own impingement: no runback, no conduction.</p>
-      <p>The free-stream conditions are those of the RG-15 campaigns: 25 m/s and 0.52 g/m³ in all three cases; only the temperature differs. The rime campaign <code>ms_rg15c</code> ran at 263.15 K, case 3.2 at 269.15 K and case 3.1 at 271.15 K (the <code>nodal_case</code> JSON files). To isolate the effect of temperature, the figure keeps the shot-6 airflow and impingement and changes only the air and droplet temperature. The 263.15 K and 271.15 K bars are therefore "what if" calculations on the case 3.2 geometry, not results of those campaigns.</p>
+      <p>How large is each term on a real wing? Take the panel with the largest impingement on the iced RG-15 airfoil, in shot 6 of the case 3.2 glaze campaign. There the HTC is 257&nbsp;W/(m²&nbsp;K), and the droplets bring 10.3&nbsp;g/(m²&nbsp;s) of water. That is a collection efficiency of about 0.79 at 25&nbsp;m/s and 0.52&nbsp;g/m³. The calculation runs the single-panel phase solve for one second, with only the panel's own impingement: no runback and no conduction.</p>
+      <p>All three RG-15 campaigns use 25&nbsp;m/s and 0.52&nbsp;g/m³; only the temperature differs. The rime campaign ran at 263.15&nbsp;K, case 3.2 at 269.15&nbsp;K and case 3.1 at 271.15&nbsp;K. Figure 2 keeps the shot-6 airflow and impingement and changes only the air and droplet temperature. So its 263.15&nbsp;K and 271.15&nbsp;K bars are what-if calculations, not results of those campaigns.</p>
 
       <figure>
         <div class="frame"><img src="figures/thermo_energy_budget.png" alt="Stacked bars of heat gains and losses on the RG-15 stagnation panel at three air temperatures"></div>
-        <figcaption><b>Figure 2.</b> Energy budget of the stagnation panel from <code>thermo.phase_cell()</code>, in W/m². For each temperature, the left bar is heat into the box and the right bar heat out; they are equal because the balance closes (residual below \(4\times10^{-5}\) W/m²). ① At 263.15 K latent heat of freezing is almost the whole heat input: all water freezes and the dry surface settles at 271.34 K. ② Convection is the largest loss in every case; at 269.15 K it, together with evaporation and droplet warming, can absorb only enough latent heat to freeze about half the water (\(n\) = 0.50). ③ At 271.15 K the air takes away only about half as much heat as at 269.15 K, so only about a quarter freezes. Impact kinetic energy (about 1.7 W/m²) and new-ice cooling are too small to see; recovery heating is the thin orange cap.</figcaption>
+        <figcaption><b>Figure 2.</b> Heat into and out of the stagnation panel at three air temperatures.</figcaption>
       </figure>
 
-      <p>Three things stand out. First, the dominant gain is always latent heat and the dominant loss is convection: icing is mostly a contest between those two. Second, evaporation is large: about a third (578 of 1776 W/m²) of the losses at 269.15 K, even though the air is saturated (relative humidity 1). The reason is that the wet surface sits at 0 °C, warmer than the air, so its saturation vapour density is higher. Third, the colder the air, the more heat each kilogram of droplets must absorb just to reach 0 °C (431 W/m² at 263.15 K, 172 W/m² at 269.15 K): cold droplets help freezing.</p>
+      <p>For each temperature, the left bar is heat into the box and the right bar is heat out. The two bars are equal, because the balance closes to better than \(4\times10^{-5}\)&nbsp;W/m². Follow the call-outs:</p>
+      <ul>
+        <li>① At 263.15&nbsp;K, latent heat is almost all of the heat input. All the water freezes, and the dry surface settles at 271.34&nbsp;K.</li>
+        <li>② Convection is the largest loss at every temperature. At 269.15&nbsp;K, convection, evaporation and droplet warming together remove only enough heat to freeze about half the water (\(n\) = 0.50).</li>
+        <li>③ At 271.15&nbsp;K the air removes about half as much heat as at 269.15&nbsp;K, so only about a quarter of the water freezes.</li>
+      </ul>
+      <p>The thin orange cap is recovery heating, about 68&nbsp;W/m². The bar marked "other" holds the impact kinetic energy (about 1.7&nbsp;W/m²) and the cooling of new ice, both too small to matter here.</p>
+      <p>Three lessons follow. First, icing is mostly a contest between two terms: latent heat in and convection out. Second, evaporation is large. At 269.15&nbsp;K it carries about a third of the losses (578 of 1776&nbsp;W/m²), even though the air is saturated over water. The wet surface sits at 0&nbsp;°C, warmer than the air, so the vapour density at the surface is higher than in the air. Third, cold droplets help freezing. Each kilogram must absorb more heat just to reach 0&nbsp;°C: 431&nbsp;W/m² at 263.15&nbsp;K against 172&nbsp;W/m² at 269.15&nbsp;K.</p>
+      <details class="history"><summary>Evidence: data and script for Figure 2</summary>
+        <p>Campaign <code>glz81_32</code> (IPW-2 case 3.2), shot 6: <code>runs/nibi/glz81_32/package/results_32/shot_06/collect/forcing.npz</code> and <code>flow/surface_flow.vtu</code>, read with <code>fields.wall_fields()</code>, the call the campaign uses. The temperatures of the rime campaign <code>ms_rg15c</code> and of cases 3.1 (<code>glz81_31</code>) and 3.2 come from their <code>nodal_case</code> JSON files. The solve is <code>thermo.phase_cell()</code>. Script <code>_build/fig_thermo.py</code>; every number quoted here is in <code>_build/fig_thermo_numbers.json</code>.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="branches">Rime, glaze and dry panels <span class="level intermediate">Intermediate</span></h2>
-      <p>The balance has one equation but two unknowns: how much ice forms, and what the surface temperature is. Physics supplies the missing condition. A wet surface in this model is held at the melting point; a surface below the melting point must be dry. So there are three cases, and the solver picks one per panel per substep.</p>
+      <p>The balance is one equation with two unknowns: how much ice forms, and how warm the surface is. Physics supplies the missing condition. In this model a wet surface sits at the melting point, and a surface below the melting point must be dry. That leaves three cases, and the solver picks one for each panel at each substep:</p>
       <ol class="steps">
-        <li><strong>Glaze (wet) branch.</strong> Set \(T_s = T_m\). Then the energy balance gives the ice mass directly: the <em>freeze demand</em> \(M_\text{ice} = (Q_\text{conv} + Q_\text{sub} + M_\text{ev}L_v - E_\text{sources})/L_f\). If that is no more than the available water, accept it. The unfrozen rest is film at \(T_m\), handed to runback.</li>
-        <li><strong>Rime (dry) branch.</strong> If the demand exceeds the water, all of it freezes and the surface must be colder than \(T_m\) (otherwise there would be heat left over). Now the ice mass is known and the unknown is \(T_s\). The solver finds it with a bracketed root solve (<code>scipy.optimize.brentq</code>) of the full balance, including the sensible cooling of the new ice and the temperature dependence of evaporation.</li>
-        <li><strong>Dry panel.</strong> A panel with no water at all has no phase change. Its temperature follows directly from convection and substrate exchange: \(T = (h\,T_\text{rec} + G\,T_\text{sub})/(h + G)\), where \(G\) is the substrate conductance (<code>accrete()</code>, branch <code>available == 0</code>). This may exceed \(T_m\) when recovery heating is strong.</li>
+        <li><strong>Glaze (wet).</strong> Set \(T_s = T_m\). The energy balance then gives the ice mass directly. This <em>freeze demand</em> is \(M_\text{ice} = (Q_\text{conv} + Q_\text{sub} + M_\text{ev}L_v - E_\text{sources})/L_f\). If it is no more than the available water, the solver accepts it. The unfrozen rest becomes film at \(T_m\) and joins the runback.</li>
+        <li><strong>Rime (dry).</strong> If the demand exceeds the water, all of it freezes. The surface must then be colder than \(T_m\), or heat would be left over. Now the ice mass is known and the surface temperature is the unknown. The solver finds it with a bracketed root search on the full balance. That balance includes the cooling of the new ice and the effect of temperature on evaporation.</li>
+        <li><strong>Dry panel.</strong> A panel with no water has no phase change. Its temperature follows directly from convection and substrate exchange: \(T = (h\,T_\text{rec} + G\,T_\text{sub})/(h + G)\), where \(G\) is the substrate conductance. This can exceed \(T_m\) when recovery heating is strong.</li>
       </ol>
-      <p>Two more outcomes are errors, by design. If the freeze demand is negative (the panel would need to <em>melt</em> or warm the film), the cold closure raises "Warm film or melting required; outside cold equilibrium closure". A dry panel that already carries ice and would warm above \(T_m\) also raises ("Dry existing ice would melt; requires a melting model"; PHYSICS_REVIEW.md, entry of 2026-11-05). The solver refuses rather than invent physics it does not have.</p>
+
+      <figure>
+        <div class="frame diagram-frame">
+        <svg class="diagram" viewBox="0 0 800 300" role="img" aria-label="Decision flow of the local phase solve: dry panel, wet trial at the melting point, then glaze, rime or error">
+          <defs>
+            <marker id="tm-d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+          </defs>
+          <rect x="20" y="115" width="150" height="56" rx="6" class="d-box"/>
+          <text x="95" y="148" text-anchor="middle" class="d-text">Any water?</text>
+          <rect x="20" y="225" width="150" height="56" rx="6" class="d-box"/>
+          <text x="95" y="249" text-anchor="middle" class="d-text">dry panel</text>
+          <text x="95" y="268" text-anchor="middle" class="d-muted">T from h and G</text>
+          <line x1="95" y1="171" x2="95" y2="221" class="d-line" marker-end="url(#tm-d)"/>
+          <text x="105" y="201" class="d-muted">no</text>
+          <rect x="250" y="115" width="180" height="56" rx="6" class="d-box"/>
+          <text x="340" y="139" text-anchor="middle" class="d-text">wet trial at Tm</text>
+          <text x="340" y="158" text-anchor="middle" class="d-muted">freeze demand D</text>
+          <line x1="170" y1="143" x2="246" y2="143" class="d-line" marker-end="url(#tm-d)"/>
+          <text x="196" y="135" class="d-muted">yes</text>
+          <rect x="540" y="20" width="230" height="56" rx="6" class="d-warm"/>
+          <text x="655" y="44" text-anchor="middle" class="d-text">error</text>
+          <text x="655" y="63" text-anchor="middle" class="d-muted">would need melting</text>
+          <rect x="540" y="115" width="230" height="56" rx="6" class="d-ok"/>
+          <text x="655" y="139" text-anchor="middle" class="d-text">glaze</text>
+          <text x="655" y="158" text-anchor="middle" class="d-muted">ice D, film at Tm</text>
+          <rect x="540" y="210" width="230" height="56" rx="6" class="d-accent"/>
+          <text x="655" y="234" text-anchor="middle" class="d-text">rime</text>
+          <text x="655" y="253" text-anchor="middle" class="d-muted">all freezes, solve Ts &lt; Tm</text>
+          <path d="M430,130 L455,130 L455,48 L536,48" class="d-line" marker-end="url(#tm-d)"/>
+          <text x="464" y="40" class="d-muted">D &lt; 0</text>
+          <line x1="430" y1="143" x2="536" y2="143" class="d-line" marker-end="url(#tm-d)"/>
+          <text x="464" y="135" class="d-muted">D ≤ water</text>
+          <path d="M430,156 L455,156 L455,238 L536,238" class="d-line" marker-end="url(#tm-d)"/>
+          <text x="464" y="230" class="d-muted">D &gt; water</text>
+        </svg>
+        </div>
+        <figcaption><b>Figure 3.</b> The order in which the local phase solve picks its case.</figcaption>
+      </figure>
+
+      <p>Figure 3 shows the order. Two outcomes stop the solver with an error, by design. One is a negative freeze demand, which would need melting or a warmer film. The other is a dry panel with ice that comes out warmer than \(T_m\). The cold closure has no melting model, so it refuses rather than invent physics it does not have.</p>
 
       <div class="callout why"><div class="callout-title">Why the solver tries glaze first</div>
-        <p>Evaluating the wet branch costs one function evaluation at \(T_m\), and its answer immediately tells whether the dry branch is needed (demand larger than water). The dry root solve only runs when it must. The bracket goes from 30 K below the colder of air and droplet (or substrate) temperature up to \(T_m\); if the balance has the same sign at both ends the code raises "Dry branch temperature is not bracketed" instead of guessing.</p></div>
+        <p>The wet case costs one evaluation at \(T_m\), and its answer shows at once whether the dry root search is needed. So the search runs only when it must. Its bracket runs from 30&nbsp;K below the colder of the air and droplet temperatures (or the substrate temperature) up to \(T_m\). If the balance has the same sign at both ends, the solver stops with an error instead of guessing.</p></div>
 
-      <p>There is also a strict <code>mode='rime'</code> in <code>accrete()</code>. It does <em>not</em> force water to freeze. It only checks that the energy balance froze everything and raises "Rime assumption violated" if any liquid remains (MODELS.md: "It does not force every droplet to freeze when the energy budget is insufficient").</p>
+      <p>A strict rime mode also exists. It does <em>not</em> force water to freeze. It only checks that the energy balance froze everything, and it stops with an error if any liquid remains.</p>
+      <details class="history"><summary>Evidence: the error messages and where they come from</summary>
+        <p>A negative demand raises "Warm film or melting required; outside cold equilibrium closure" in <code>phase_cell()</code>. Dry existing ice above \(T_m\) raises "Dry existing ice would melt; requires a melting model" in <code>accrete()</code>, branch <code>available == 0</code> (PHYSICS_REVIEW.md, 2026-11-05). An unbracketed dry branch raises "Dry branch temperature is not bracketed"; the root search is <code>scipy.optimize.brentq</code>. The strict mode is <code>accrete(mode='rime')</code>, which raises "Rime assumption violated"; MODELS.md states that it does not force freezing when the energy budget is short.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="transition">From rime to glaze <span class="level intermediate">Intermediate</span></h2>
-      <p>Sweeping the air (and droplet) temperature on the same real stagnation panel shows the transition the balance predicts.</p>
+      <p>At what temperature does rime turn into glaze? Sweeping the air and droplet temperature on the same stagnation panel shows the transition the balance predicts.</p>
       <figure class="wide">
         <div class="frame"><img src="figures/thermo_transition.png" alt="Freezing fraction and surface temperature versus ambient temperature, and freezing fraction versus liquid water content"></div>
-        <figcaption><b>Figure 3.</b> <code>thermo.phase_cell()</code> on the RG-15 shot-6 stagnation panel, one second, own impingement only. Left: freezing fraction. ① The rime campaign temperature (263.15 K) lies in the dry branch. ② The last dry temperature is −7.9 (265.25 K) °C: above it the wet branch takes over and \(n\) falls steeply. ③ Case 3.2 at −4 °C freezes half its water. Middle: surface temperature. In rime it lies between ambient and 0 °C (heated by latent heat); ④ in glaze it is pinned at exactly 0 °C. Right: at fixed temperature, more liquid water content means less freezing per kilogram, because the heat removal does not grow with the water supply. The curves stop at −0.2 °C (272.95 K): above it recovery heating leaves no freezing demand on this panel and <code>phase_cell()</code> raises "Warm film or melting required", as designed.</figcaption>
+        <figcaption><b>Figure 4.</b> Freezing fraction and surface temperature on the stagnation panel, against air temperature and water content.</figcaption>
       </figure>
-      <p>The transition temperature is not a material constant. It depends on the heat-transfer coefficient, the water catch and humidity of each panel. Panels further back on the airfoil receive less water per square metre, so they stay rime at temperatures where the stagnation region is already glaze. That is why glaze runs have a wet band around the stagnation region and dry ice further back. Figure 4 shows this on the whole wall, now with runback switched on, and it adds a twist: runback concentrates water where the wall shear converges, which can wet a panel even at rime temperatures.</p>
+      <p>Start with the left panel of Figure 4, the freezing fraction:</p>
+      <ul>
+        <li>① The rime campaign temperature, 263.15&nbsp;K, lies on the dry branch.</li>
+        <li>② The last dry temperature is −7.9&nbsp;°C (265.25&nbsp;K). Above it the wet branch takes over, and \(n\) falls steeply.</li>
+        <li>③ Case 3.2, at −4&nbsp;°C, freezes half its water.</li>
+      </ul>
+      <p>The middle panel shows the surface temperature. In rime it lies between the air temperature and 0&nbsp;°C, because latent heat warms the surface. ④ In glaze it is pinned at exactly 0&nbsp;°C. The right panel holds the temperature fixed and varies the liquid water content. More water means a smaller freezing fraction, because the heat removal does not grow with the water supply. The temperature sweeps in the left and middle panels stop at −0.2&nbsp;°C (272.95&nbsp;K). Above that, recovery heating leaves this panel no freezing demand, and the cold closure stops with its melting error, as designed.</p>
+      <p>The transition temperature is not a material constant. It depends on each panel's HTC, water catch and humidity. Panels further back catch less water per square metre, so they stay rime while the stagnation region is already glaze. That is why glaze runs have a wet band around the stagnation point and dry ice further back.</p>
+      <p>Figure 5 shows this along the whole wall, now with runback switched on. It also adds a twist: runback gathers water where the wall shear converges, and that can wet a panel even at rime temperatures.</p>
 
       <figure>
         <div class="frame"><img src="figures/thermo_wall.png" alt="Impingement, freezing fraction and surface temperature along the real RG-15 wall for rime and case 3.2 temperatures"></div>
-        <figcaption><b>Figure 4.</b> One second of <code>thermo.accrete()</code> on the real shot-6 wall, with real HTC, impingement, shear, wall pressure and gravity, an adiabatic substrate and a dry start. Blue: 263.15 K; green: 269.15 K. ① At 269.15 K the whole impingement zone, from about −3.6 to +8.8 mm, is wet and held at 0 °C; with runback the freezing fraction there is mostly 0.1 to 0.4, lower than the 0.50 of the isolated stagnation panel, because incoming runback counts in the supply and film is still being stored after one second. ② Where the water runs out the panels switch to the dry branch and cool below 0 °C. ③ Even at 263.15 K a few panels around the stagnation point (about −1.3 to −0.2 mm, and near +1 mm) turn wet: there the wall shear changes sign, runback converges and brings more water than the local cooling can freeze. Elsewhere the rime case is dry, with \(n\) about 0.97 (the rest evaporates). ④ Panels outside the impingement zone hold no water; they sit at the recovery temperature (−3.74 °C and −9.74 °C). Water ledgers close to \(10^{-20}\) kg/m; the 269.15 K run needed 1231 transport substeps for 1 s against 39 for rime, because the film sets the CFL limit. This is the panel (<code>accrete</code>) path with no conduction; the rime campaign itself (nodal path, conducting solid) reported no film at all, and the glaze campaign uses the phase-aware path of <a href="glaze.html">Step 10</a>.</figcaption>
+        <figcaption><b>Figure 5.</b> One second of icing along the real shot-6 wall at two air temperatures.</figcaption>
       </figure>
+      <p>The run uses the real HTC, impingement, wall shear, wall pressure and gravity, with an adiabatic substrate and a dry start. Blue is 263.15&nbsp;K and green is 269.15&nbsp;K.</p>
+      <ul>
+        <li>① At 269.15&nbsp;K the whole impingement zone, from about −3.6 to +8.8&nbsp;mm, is wet and held at 0&nbsp;°C. Its freezing fraction is mostly 0.1 to 0.4. That is below the isolated panel's 0.50, because runback adds to the supply and film is still building up.</li>
+        <li>② Where the water runs out, the panels switch to the dry branch and cool below 0&nbsp;°C.</li>
+        <li>③ Even at 263.15&nbsp;K, a few panels near the stagnation point turn wet: from about −1.3 to −0.2&nbsp;mm, and near +1&nbsp;mm. There the wall shear changes sign, runback converges, and more water arrives than the local cooling can freeze. Elsewhere the rime case is dry, with \(n\) about 0.97; the rest evaporates.</li>
+        <li>④ Panels outside the impingement zone hold no water. They sit at the recovery temperature: −3.74&nbsp;°C and −9.74&nbsp;°C.</li>
+      </ul>
+      <p>Both water ledgers close to \(10^{-20}\)&nbsp;kg/m. The wet run costs far more. The film sets the Courant-Friedrichs-Lewy (CFL) stability limit on the time step, so the 269.15&nbsp;K run needed 1231 transport substeps for one second, against 39 for rime.</p>
+      <p>This is the panel path, with no conduction. The 263.15&nbsp;K rime campaign ran on the nodal path, with a conducting solid, and reported no film at all. Rime and glaze campaigns use the phase-aware path of <a href="glaze.html">Step 10</a>.</p>
 
+      <details class="history"><summary>Evidence: how Figures 4 and 5 were made</summary>
+        <p>Figure 4 calls <code>thermo.phase_cell()</code> on the shot-6 stagnation panel for one second, own impingement only, every 0.1&nbsp;K. Figure 5 calls <code>thermo.accrete(mode='film')</code> on the whole shot-6 wall; its two runs are cached in <code>_build/fig_thermo_cache.npz</code>. Script <code>_build/fig_thermo.py</code>, numbers in <code>_build/fig_thermo_numbers.json</code>. The rime campaign referred to is <code>ms_rg15c</code>.</p>
+      </details>
+
+      <h3>From the rime-glaze split to ice density</h3>
+      <p>Whether ice forms dry or wet also sets how dense it is. Rime traps air between droplets that freeze one by one, so it is lighter than ice frozen from a film. The CFD wall is the outline of the ice, so for a given ice mass a lower density means a bigger shape. The glaze path can give new ice a density set by how it formed, through the glaze control <code>accretion_density</code>. It is off by default, and then all ice becomes solid at 917&nbsp;kg/m³.</p>
+      <p>When it is on, the solver sorts the new ice of each row and each thermal sub-step into three pathways. The sorting uses a dryness fraction taken from the coupled heat solution. It is 1 where everything that arrived froze within the step, and it falls towards 0 under a lasting film. So the change from rime to glaze is gradual, with no switch at a set freezing fraction. Each pathway has its own density:</p>
+      <ul>
+        <li><strong>Rime</strong>, droplets frozen on a dry surface: from Makkonen's correlation in Macklin's parameter. That parameter grows with droplet size and impact speed and falls as the surface gets colder.</li>
+        <li><strong>Frozen liquid</strong>, from a film or runback: 917&nbsp;kg/m³.</li>
+        <li><strong>Frost</strong> on a row that catches no droplets: a density that depends on the surface temperature. Vapour deposited on a row that is also catching droplets takes the density of the ice forming there.</li>
+      </ul>
+      <p>Density changes only volumes, never mass or energy. Each row carries the density of its ice until that ice joins the solid. Porous ice then gets a conductivity measured on accreted ice.</p>
+      <details class="history"><summary>Evidence: the density model</summary>
+        <p>Code <code>icing/accretion_density.py</code> (<code>AccretionDensity</code>), control <code>glaze.accretion_density</code> (null by default); model and evidence in DENSITY_MODEL.md, sources in REFERENCES.md. Defaults: rime <code>"macklin_bain_gayet"</code> (100&nbsp;kg/m³ below R = 0.9, Macklin 1962 to R = 10, Bain and Gayet 1983 to R = 60, 917 above), \(R = r V / (-T_s)\) with the total impact speed; wet 917&nbsp;kg/m³; frost <code>"hayashi"</code> (Hayashi et al. 1977); <code>vapor_on_accretion = "host"</code>; floor 50&nbsp;kg/m³; promoted conductivity <code>"zheng_list"</code> (Zheng and List 1996). Each droplet size class gets its own rime density; the row value is their volume-weighted (harmonic) mean. The model needs per-bin impact moments in <code>forcing.npz</code>. The motivation was RG15_33_SETTINGS_REVIEW.md, which found a constant 917&nbsp;kg/m³ to be the main gap changing the RG-15 3.3 shape; that case has a crude measured bulk rime density of 859&nbsp;kg/m³ (Hann et al. 2023).</p>
+      </details>
+
+      <!-- ============================================================ -->
       <h2 id="code">The phase solve in code <span class="level intermediate">Intermediate</span></h2>
       <div class="callout code"><div class="callout-title">Where it lives</div>
         <p><code>icing/thermo.py</code> → <code>phase_cell()</code> (one panel, one substep), <code>accrete()</code> (whole wall: transport, then phase on every panel, with ledgers), <code>ThermalEnvironment</code> (ambient conditions), <code>evaporation_flux()</code>, <code>local_recovery_temperature()</code>.</p></div>
-      <p>Here is the whole local solve. It is short, and every line maps onto a term above.</p>
+      <p>Here is the whole local solve. It is short, and each line maps onto a term above.</p>
 <pre><code class="language-python">def phase_cell(available, impinged, kinetic, length, dt, htc, env, incoming_film_energy=0.):
     source = impinged * CW * (env.droplet_temperature - TM) + kinetic + incoming_film_energy
     def parts(t):
@@ -191,16 +293,10 @@
     return available - evap, 0., evap, t, balance(t)
 </code></pre>
       <div class="code-src">icing/thermo.py, phase_cell() (input checks and substrate bracket trimmed)</div>
-      <ul>
-        <li><code>source</code> collects what the water brings: droplet sensible heat (negative), kinetic energy, and optionally the sensible energy of incoming film (zero in the equilibrium path).</li>
-        <li><code>parts(t)</code> gives evaporation and convective-plus-substrate cooling at a trial temperature. Evaporation is capped at the available water.</li>
-        <li>At \(T_m\) the code computes the freeze demand. If it fits in the remaining water, that is the glaze answer, with \(T_s = T_m\).</li>
-        <li>Otherwise <code>balance(t)</code> is the full energy balance with every kilogram of surviving water frozen, and <code>brentq</code> finds the dry surface temperature.</li>
-        <li>The returned residual is the energy error of the local solve (J/m span). <code>accrete()</code> sums it into <code>energy_residual</code>.</li>
-      </ul>
+      <p>The function first collects what the water brings: droplet sensible heat, kinetic energy and, optionally, the energy of incoming film. It then tries the wet case at \(T_m\) and returns it if the freeze demand fits in the water. Otherwise it freezes all surviving water and finds the dry surface temperature with a root search. It also returns its energy error, which the wall routine adds up.</p>
 
-      <h3>Inside <code>accrete()</code>: transport, then phase</h3>
-      <p><code>accrete()</code> advances a whole wall over a time interval. Each pass of its loop first moves the film between panels with an explicit, CFL-limited finite-volume step (the subject of <a href="film.html">Step 6</a>), then calls the local phase solve on every panel:</p>
+      <h3>The wall loop: move water, then freeze it</h3>
+      <p>The wall-level routine advances the whole wall over a time interval. Each pass of its loop first moves the film between panels with an explicit finite-volume step (the subject of <a href="film.html">Step 6</a>). It then calls the local phase solve on every panel:</p>
 <pre><code class="language-python">for i in range(n):
     available = water[i] + rate[i]*step
     ...
@@ -217,18 +313,23 @@
         raise ValueError('Rime assumption violated: available cooling cannot freeze all water')
 </code></pre>
       <div class="code-src">icing/thermo.py, accrete() inner loop (simplified; slab, layered-column and film-energy branches omitted)</div>
-      <p>Splitting each substep into "move water, then freeze it" is a first-order operator splitting. Substeps are capped at <code>max_substep</code> = 0.05 s by default and by the film CFL limit. After the loop, <code>accrete()</code> checks the global and per-panel water ledgers, computes the freezing fraction, and also returns <code>static_reference_convection</code> \(h(T_s - T_\infty)\) and <code>recovery_heating</code> \(h(T_\text{rec} - T_\infty)\) separately so they can be audited (<a href="#heat">below</a>).</p>
+      <p>Splitting each substep into a transport step and a phase step is a first-order operator splitting. Substeps last at most 0.05&nbsp;s by default, and less when the film's CFL limit requires it. After the loop, the routine checks the water ledgers and computes the freezing fraction. It reports convection and recovery heating separately, so that both can be audited (<a href="#heat">below</a>).</p>
 
-      <div class="callout limits"><div class="callout-title">Which production path uses which solve</div>
+      <div class="callout limits"><div class="callout-title">Which solver path uses which solve</div>
         <ul>
-          <li><code>thermo.accrete()</code> with <code>phase_cell()</code> is the panel path, used by the original <code>run</code> controller (<code>icing/controller.py</code>) and <code>icing/offline.py</code>.</li>
-          <li>The rime campaigns (<code>run-nodal</code>, <code>run-campaign</code> with the rime model) use the same balance on boundary <em>dual cells</em> coupled to a conducting solid mesh: <code>nodal_phase.NodalBoundary.phase()</code> → <code>solid_phase._phase_with_contact()</code> (<a href="#nodal">below</a>).</li>
-          <li>The glaze campaigns (<code>"ice_model": "glaze"</code>) use the phase-aware column model of <a href="glaze.html">Step 10</a>, which solves enthalpy through film, ice and substrate instead of the equilibrium closure.</li>
+          <li>The <strong>panel path</strong> above serves the original run controller and the offline tools.</li>
+          <li>The <strong>cold nodal path</strong> solves the same balance on a conducting solid (<a href="#nodal">below</a>). Earlier rime packages used it, including the 263.15&nbsp;K RG-15 rime campaign on this page.</li>
+          <li>Rime and glaze campaigns both run on the <strong>phase-aware column model</strong> of <a href="glaze.html">Step 10</a>, which solves enthalpy through film, ice and substrate instead of this closure.</li>
         </ul></div>
+      <details class="history"><summary>Evidence: names behind this section</summary>
+        <p>The substep cap is <code>max_substep</code> (0.05&nbsp;s). The two convection parts are <code>static_reference_convection</code>, \(h(T_s - T_\infty)\), and <code>recovery_heating</code>, \(h(T_\text{rec} - T_\infty)\). The panel path is <code>thermo.accrete()</code> with <code>phase_cell()</code>, called from <code>icing/controller.py</code> (<code>run</code>) and <code>icing/offline.py</code>. The cold nodal path is <code>run-nodal</code> or <code>run-campaign</code> with the rime model: <code>nodal_phase.NodalBoundary.phase()</code> → <code>solid_phase._phase_with_contact()</code>. Since 2026-11-20 rime campaigns set <code>"ice_model": "glaze"</code> (MODELS.md, "Rime and water-film thermodynamics"; RIME_GLAZE_MERGE_INVESTIGATION.md).</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="vapor">Vapour exchange <span class="level advanced">Advanced</span></h2>
-      <p>Evaporation uses the heat/mass-transfer (Lewis) analogy with Lewis number one: the mass-transfer conductance is \(g = h/(\rho_\text{air} c_p)\), so the CFD heat-transfer coefficient also sets the vapour flux:</p>
+      <p>How much water leaves as vapour? The solver uses the analogy between heat and mass transfer, with a Lewis number of one. The mass-transfer conductance is then \(g = h/(\rho_\text{air} c_p)\), so the CFD heat-transfer coefficient also sets the vapour flux:</p>
       $$ \dot m_\text{ev} = \max\!\left(0,\; \frac{h}{\rho_\text{air} c_p}\,\big(\rho_{v,\text{sat}}(T_s) - \rho_{v,\infty}\big)\right), \qquad \rho_v = \frac{p_v}{R_v T},\; R_v = 461.5\ \text{J/(kg K)}. $$
+      <p>Here \(\rho_{v,\text{sat}}(T_s)\) is the saturated vapour density at the surface and \(\rho_{v,\infty}\) the vapour density of the free stream.</p>
 <pre><code class="language-python">def evaporation_flux(temperature, htc, env):
     if not env.evaporation:
         return 0.
@@ -237,32 +338,52 @@
     # Heat/mass-transfer analogy, Lewis number=1. No condensation in this model.
     return np.maximum(0., htc / (env.rho_air * CP_AIR) * (rho_v - rho_inf))
 </code></pre>
-      <div class="code-src">icing/thermo.py, evaporation_flux()</div>
-      <p>Two saturation curves are used. Over liquid water the code uses Buck's formula (<code>saturation_pressure()</code>). Over ice it uses Murphy and Koop (2005), Eq. 7 (<code>saturation_pressure_ice()</code>), valid for 110 &lt; T ≤ 273.16 K. <code>surface_saturation_pressure()</code> picks ice below \(T_m\) and water at or above it, because in these closures a wet surface is exactly at \(T_m\), so a colder surface must be ice. The ambient vapour pressure is the relative humidity times the saturation pressure over the phase the user declares in <code>humidity_reference</code> ("water", the default, or "ice"), evaluated at air temperature (VAPOR_EXCHANGE.md).</p>
+      <div class="code-src">icing/thermo.py, evaporation_flux() (array conversion trimmed)</div>
+      <p>The function multiplies the vapour-density difference by the conductance and never returns a negative flux.</p>
+      <p>Which saturation curve applies at the surface? The solver has two:</p>
+      <ul>
+        <li>over liquid water, Buck's formula;</li>
+        <li>over ice, Murphy and Koop (2005), Eq. 7, valid for 110 &lt; T ≤ 273.16&nbsp;K.</li>
+      </ul>
+      <p>The surface uses the ice curve below \(T_m\) and the liquid curve at or above it. In these closures a wet surface sits exactly at \(T_m\), so a colder surface must be ice. The ambient vapour pressure is the relative humidity times the saturation pressure at the air temperature. You declare whether that humidity refers to water (the default) or to ice.</p>
       <figure>
         <div class="frame"><img src="figures/thermo_vapor.png" alt="Buck and Murphy-Koop saturation vapour pressures and their ratio"></div>
-        <figcaption><b>Figure 5.</b> The two saturation curves used by <code>icing/thermo.py</code>. At −20 °C the liquid curve is 1.22 times the ice curve: PHYSICS_REVIEW.md (2026-11-05) records that using the liquid curve for dry ice overstated the surface vapour pressure by about 22 %, which is why the surface phase now selects the curve.</figcaption>
+        <figcaption><b>Figure 6.</b> Saturation vapour pressure over water and over ice, and their ratio.</figcaption>
       </figure>
-      <p>The energy cost is consistent with the enthalpy reference: vapour leaves with \(L_v + c_v(T_s - T_m)\). On the dry branch the evaporated water is taken from the impinging liquid before it freezes, which is equivalent to freezing then sublimating (\(L_f + L_s - L_f\)); PHYSICS_REVIEW.md notes this explicitly. What the cold path does <em>not</em> do: condensation (the flux is clipped at zero), and sublimation of ice that was already there (a panel with no water removes no vapour). The opt-in frost module (<code>icing.frosting</code>) and the phase-aware glaze path handle signed vapour exchange separately (GLAZE_SWIM.md, "Vapor exchange at the column air face").</p>
+      <p>The two curves in Figure 6 meet at 0&nbsp;°C and separate as it gets colder. At −20&nbsp;°C the liquid curve is 1.22 times the ice curve. Using the liquid curve for dry ice would overstate its vapour pressure by about 22&nbsp;% there, which is why the surface phase selects the curve.</p>
+      <p>The energy cost follows the enthalpy reference: vapour leaves with \(L_v + c_v(T_s - T_m)\). On the dry branch, the evaporated water comes from the impinging liquid before it freezes. That is equivalent to freezing and then sublimating: freezing releases \(L_f\), sublimation costs \(L_v + L_f\), and the net cost is \(L_v\) either way.</p>
+      <p>The cold path leaves two things out. It has no condensation, because the flux is clipped at zero. And it does not sublimate ice that was already there: a panel with no water loses no vapour. The opt-in frost module and the phase-aware glaze path handle signed vapour exchange separately.</p>
+      <h3>Frost and dew on the glaze path</h3>
+      <p>Campaigns run on the glaze path, so its vapour exchange shapes campaign ice. It uses the same Lewis analogy, but the flux may change sign. A surface colder than its frost point gains frost, and a wet surface below its dew point gains dew. Take air saturated over water at 263.15&nbsp;K, as in the RG-15 rime case. Its frost point over ice is 264.26&nbsp;K, so most of a rime wall in that case gains frost. On that case, frost adds about 7 to 9&nbsp;% more ice per shot.</p>
+      <p>That gain has not been validated against experiment. So each campaign declares whether to include it, with the glaze control <code>vapor_deposition</code>. It is on by default. Switched off, the glaze path keeps evaporation and sublimation but removes every gain, as the cold closure does.</p>
       <div class="callout limits"><div class="callout-title">Where to read more</div>
-        <p>VAPOR_EXCHANGE.md describes both vapour closures. The cold equilibrium closure uses <code>surface_saturation_pressure()</code>, with the ice curve below \(T_m\) since 2026-11-05. The phase-aware glaze path has signed exchange: sublimation, condensation and dry rows.</p></div>
+        <p>VAPOR_EXCHANGE.md describes both vapour closures. The cold equilibrium closure uses <code>surface_saturation_pressure()</code>, with the ice curve below \(T_m\) and the liquid curve at or above it. The phase-aware glaze path has signed exchange: sublimation, condensation and dry rows.</p></div>
+      <details class="history"><summary>Evidence: names and sources for this section</summary>
+        <p>The curves are <code>saturation_pressure()</code> (Buck) and <code>saturation_pressure_ice()</code> (Murphy and Koop, DOI 10.1256/qj.04.94); <code>surface_saturation_pressure()</code> selects between them. The humidity phase is the setting <code>humidity_reference</code> (<code>"water"</code> or <code>"ice"</code>). The 22&nbsp;% overstatement is recorded in PHYSICS_REVIEW.md (2026-11-05); the phase-selected curve arrived on 2026-11-05 in commit b7a9597, before which the liquid curve was used for dry ice. The dry-branch equivalence is noted in the same review entry and in VAPOR_EXCHANGE.md. The frost module is <code>icing.frosting</code> (FROSTING.md); the glaze-path exchange is described in GLAZE_SWIM.md, "Vapor exchange at the column air face". The switch is <code>glaze.vapor_deposition</code> in <code>icing/glaze_campaign.py</code>. When it is off, a row that starts a step below its frost or dew point exchanges no vapour in that step, and a row whose solved exchange still comes out as a gain is left out and the step re-solved; these rows are the <code>no_vapor_rows</code> of <code>coupled_phase_columns.advance_coupled_columns</code>, counted as <code>vapor_resolves</code> in the ledger (VAPOR_EXCHANGE.md). The frost point and the 7-9&nbsp;% figure are for RG-15 case 3.3 (RIME_GLAZE_MERGE_INVESTIGATION.md; the frost point was first written as 265.4&nbsp;K and corrected). The switch exists because rime campaigns moved to the glaze path, where frost is the largest model difference from the cold closure. Figure 6: script <code>_build/fig_thermo.py</code>.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="heat">Recovery heating and the CFD heat-transfer coefficient <span class="level advanced">Advanced</span></h2>
-      <p>The heat-transfer coefficient comes from a separate SU2 solution with an isothermal wall held a few kelvin above the air (<code>wall_temperature</code> 273.15 K in the RG-15 cases). <code>fields.wall_fields()</code> computes \(h = -q_\text{SU2}/(T_\text{wall} - T_\infty)\). The incompressible SU2 energy equation has no viscous heating (HEAT_TRANSFER_CONTRACT.md reviewed the v8.4.0 source), so the icing model adds frictional heating itself, through the recovery temperature:</p>
+      <p>Where does the HTC come from, and what does it leave out? It comes from a separate CFD solution with an isothermal wall held a few kelvin above the air: 273.15&nbsp;K in the RG-15 cases. The solver divides the wall heat flux by the temperature difference, \(h = -q_\text{SU2}/(T_\text{wall} - T_\infty)\).</p>
+      <p>The flow solver, SU2, runs incompressible, with no viscous heating in its energy equation. So the icing model adds frictional heating itself, through the recovery temperature:</p>
       $$ q_\text{net cooling} = h(T_s - T_\infty) - h\,\frac{r U_\infty^2}{2 c_p} = h (T_s - T_\text{rec}). $$
-      <p><code>accrete()</code> reports the two parts separately (<code>static_reference_convection</code>, <code>recovery_heating</code>) so the assumption can be audited. HEAT_TRANSFER_CONTRACT.md quantifies its weight: at the probe wall temperature, net cooling is 13.2 % lower than without recovery heating for the proposed RG-15 glaze probe (0.54 % for the George case).</p>
-      <p>The uniform form uses the free-stream speed everywhere. At a stagnation point the true adiabatic wall temperature is the total temperature, so it is slightly too cold there; on suction peaks it is too warm (PHYSICS_REVIEW.md, 2026-11-05). <code>thermo.local_recovery_temperature()</code> provides a local alternative from the wall pressure of the same CFD solution:</p>
-      $$ T_{aw} = T_0 - (1 - r)\frac{U_e^2}{2 c_p}, \qquad U_e^2 = \frac{2(p_\text{stag} - p)}{\rho}, $$
-      <p>with the edge speed from Bernoulli. The case 3.2 package enables it (<code>"local_recovery": true</code> in <code>campaign_32.json</code>). On shot 6 it ranges from about 269.29 to 269.46 K, against 269.41 K for the uniform form, so at 25 m/s the difference is a fraction of a kelvin. On the nodal path, <code>nodal_recovery_temperature()</code> converts panel values to dual cells with HTC weighting, so that \(\sum h L T_\text{rec}\) is the same on panels and dual cells.</p>
+      <p>The solver reports the two parts separately, so the assumption can be audited. At the probe wall temperature, recovery heating lowers net cooling by 13.2&nbsp;% for the proposed RG-15 glaze probe, and by 0.54&nbsp;% for the George case.</p>
+      <p>This uniform form uses the free-stream speed everywhere. That makes it slightly too cold at a stagnation point, where the true adiabatic wall temperature is the total temperature. On suction peaks it is too warm. A local alternative uses the wall pressure of the same CFD solution:</p>
+      $$ T_{aw} = T_0 - (1 - r)\frac{U_e^2}{2 c_p}, \qquad U_e^2 = \frac{2(p_\text{stag} - p)}{\rho}. $$
+      <p>Here \(T_0\) is the total temperature, \(p_\text{stag}\) is the largest wall pressure, and the edge speed \(U_e\) comes from Bernoulli's equation. It is off by default, and a campaign switches it on for rime and glaze alike. The case 3.2 campaign does. On shot 6 it ranges from about 269.29 to 269.46&nbsp;K, against 269.41&nbsp;K for the uniform form. So at 25&nbsp;m/s the difference is a fraction of a kelvin. On the nodal path, the panel values move to dual cells with HTC weighting, so that the integrated recovery heating is the same on both.</p>
+      <details class="history"><summary>Evidence: names and sources for this section</summary>
+        <p>The probe wall temperature is the case setting <code>wall_temperature</code>; \(h\) is computed in <code>fields.wall_fields()</code>. HEAT_TRANSFER_CONTRACT.md reviewed the SU2 v8.4.0 source for the missing viscous heating and gives the 13.2&nbsp;% and 0.54&nbsp;% figures. The reported parts are <code>static_reference_convection</code> and <code>recovery_heating</code>. The stagnation and suction-peak errors are in PHYSICS_REVIEW.md (2026-11-05). The local form is <code>thermo.local_recovery_temperature()</code>, switched on by the campaign setting <code>"local_recovery": true</code> (default false; <code>icing/campaign.py</code>), as in <code>campaign_32.json</code>; the nodal mapping is <code>nodal_recovery_temperature()</code>, which keeps \(\sum h L T_\text{rec}\) equal on panels and dual cells.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="filmenergy">Film sensible energy <span class="level advanced">Advanced</span></h2>
-      <p>In the default ("equilibrium film") closure every surviving film is reset to \(T_m\) after each substep, so runback water carries no sensible energy. That is a good approximation for cold glaze, but it cannot represent warm water: a heated surface, or water warmed by recovery heating. An optional path carries the film's sensible energy \(E = M c_w (T - T_m)\) through transport and phase change.</p>
+      <p>What if the runback water is warmer than 0&nbsp;°C? In the default equilibrium-film closure, every surviving film is reset to \(T_m\) after each substep, so runback carries no sensible energy. That suits cold glaze. It cannot represent warm water, though, such as on a heated surface or where recovery heating warms the film. An optional path carries the film's sensible energy \(E = M c_w (T - T_m)\) through transport and phase change:</p>
       <ul>
-        <li><strong>Transport.</strong> <code>film_energy.transport_film_energy()</code> moves energy with the same donor mass flux used for water: each face carries mass times the donor's specific energy \(E/M\). A dry cell can hold no energy. Total mass and energy are conserved exactly on a closed wall (MODELS.md, "Film sensible-energy transport building block").</li>
-        <li><strong>Phase.</strong> <code>film_phase.phase_with_film_energy()</code> adds the incoming film energy to the source. If the panel still freezes, the existing cold branches apply and the extra heat simply reduces freezing. If not, a warm-liquid branch solves the film temperature between 273.15 and 313.15 K by <code>brentq</code>.</li>
-        <li><strong>Ledger.</strong> <code>accrete(..., film_sensible_energy=E, initial_ice=M_ice)</code> returns <code>film_energy_budget</code>: initial and final liquid energy, droplet sensible, kinetic, net runback, convection, substrate, evaporation and deposited-ice enthalpy. It raises if this ledger fails, or if closed-wall runback creates energy.</li>
+        <li><strong>Transport.</strong> Energy moves with the same donor mass flux as the water: each face carries its mass times the donor cell's energy per kilogram. A dry cell holds no energy. On a closed wall, total mass and energy are conserved exactly.</li>
+        <li><strong>Phase.</strong> The incoming film energy joins the source term. If the panel still freezes, the cold branches apply, and the extra heat simply reduces freezing. If not, a warm-liquid branch solves the film temperature between 273.15 and 313.15&nbsp;K.</li>
+        <li><strong>Ledger.</strong> The wall routine returns a full energy budget, term by term. The solver stops with an error if this ledger fails, or if runback on a closed wall creates energy.</li>
       </ul>
-      <p>A quick check with the real stagnation panel at 269.15 K, carrying an old film of five seconds' impingement: warming that film by 1 K and 3 K above \(T_m\) reduces the ice formed in one second by exactly \(E/L_f\) (ratio 1.000 in the script output). That is the latent-heat response NODAL_FILM_ENERGY.md describes as the independent check (\(-E/L_f\)).</p>
+      <p>A quick check: on the real stagnation panel at 269.15&nbsp;K, warming an old film by 1&nbsp;K or 3&nbsp;K above \(T_m\) cuts the ice formed in one second by exactly \(E/L_f\). That latent-heat response is the independent check the design calls for.</p>
 <pre><code class="language-python">source = incoming_film_energy+impinged*CW*(env.droplet_temperature-TM)+kinetic
 evap, loss = terms(TM)
 if source &lt;= loss+evap*LV:                 # still freezing: reuse the cold closure
@@ -277,11 +398,15 @@ def balance(t):                            # warm liquid: store M*cw*(T-Tm)
 t = brentq(balance, TM, 313.15, xtol=1e-11)
 </code></pre>
       <div class="code-src">icing/film_phase.py, phase_with_film_energy() (checks trimmed)</div>
-      <p>The guard is the important part: warm water over existing ice would melt it, and the cold closure has no melting model, so it refuses. COUPLED_FILM_SOLID.md lists the remaining limits: warm film over ice, warm solid beneath ice, melting and complete warm-film dryout are all rejected; "rejecting a state must not be bypassed by discarding its energy".</p>
+      <p>The guard in the middle matters most. Warm water over existing ice would melt it, and the cold closure has no melting model, so it refuses. It also refuses a warm solid beneath ice and a warm film that dries out completely, and it never bypasses a rejected state by discarding its energy.</p>
+      <details class="history"><summary>Evidence: names and sources for this section</summary>
+        <p>Transport is <code>film_energy.transport_film_energy()</code> (MODELS.md, "Film sensible-energy transport building block"). The phase step is <code>film_phase.phase_with_film_energy()</code>. The ledger is returned as <code>film_energy_budget</code> by <code>accrete(..., film_sensible_energy=E, initial_ice=M_ice)</code>. The \(-E/L_f\) check is the one named in NODAL_FILM_ENERGY.md; the panel check used an old film of five seconds' impingement and gave a ratio of 1.000 (<code>film_energy</code> in <code>_build/fig_thermo_numbers.json</code>). The list of rejected warm states and the rule against discarding their energy are in COUPLED_FILM_SOLID.md.</p>
+      </details>
 
+      <!-- ============================================================ -->
       <h2 id="nodal">The nodal balance with a conducting solid <span class="level advanced">Advanced</span></h2>
-      <p>The rime campaigns do not use a fixed substrate conductance. The ice and airfoil are a finite-element solid (<a href="solid.html">Step 7</a>), and each wall node exchanges heat with it. The surface balance then lives on <em>boundary dual cells</em>: each wall node owns half of each adjacent edge. <code>nodal_phase.NodalBoundary</code> builds these cells and projects panel impingement and kinetic energy onto them so that every extensive quantity is conserved (<code>project_mass()</code>); HTC is averaged by boundary length.</p>
-      <p>The balance is the same one as in <code>phase_cell()</code>, but for all contact nodes at once, because the conduction couples neighbours. In <code>solid_phase._phase_with_contact()</code>:</p>
+      <p>How does the balance work when the wall conducts heat? On the cold nodal path, which earlier rime packages and the nodal tools use, the ice and airfoil form a finite-element solid (<a href="solid.html">Step 7</a>). Each wall node exchanges heat with that solid. The surface balance then lives on <em>boundary dual cells</em>: each wall node owns half of each adjacent edge. The solver projects panel impingement and kinetic energy onto these cells so that every extensive quantity is conserved, and it averages the HTC by boundary length.</p>
+      <p>The balance is the same as on a single panel. It is solved for all contact nodes at once, though, because conduction couples neighbours:</p>
 <pre><code class="language-python">def terms(t):
     ev=np.minimum(water,evaporation_flux(t,h,env)*lengths*dt)
     conducted=dt*(conductance@(t-base))        # heat into the solid, a matrix
@@ -298,27 +423,48 @@ next_wet[wet &amp; (demand&gt;remaining+1e-12)]=False  # not enough water: becom
 next_wet[(~wet) &amp; (t&gt;TM+1e-9) &amp; ~dry_contact]=True  # too warm to be dry: becomes wet
 </code></pre>
       <div class="code-src">icing/solid_phase.py, _phase_with_contact() (simplified)</div>
-      <p>It is an <em>active-set</em> method. Guess which nodes are wet; solve the coupled nonlinear system (Newton, falling back to <code>scipy.optimize.root</code>) with \(T = T_m\) on wet nodes and the energy balance on dry ones; then move nodes whose freeze demand exceeds their water to the dry set, and dry nodes warmer than \(T_m\) to the wet set; repeat until the set stops changing (at most 50 iterations, and a repeated set raises "active set cycled"). The conduction enters through <code>conductance</code>, the response of the solid's backward-Euler heat equation to the surface temperatures, eliminated once per step.</p>
-      <p>The single-panel version of that elimination is in <code>thermal_coupling._phase_response()</code>. It solves the slab twice from the same unchanged initial state, at \(T_m\) and \(T_m - 1\) K, reads off the linear response \(q = G(T_s - T_\text{ref})\), plugs it into the ordinary phase closure as a substrate conductance, and only then advances the solid once at the accepted \(T_s\). The heat flowing into the solid is internal: it cancels in the combined ledger, leaving only solid storage and heat lost through the back face.</p>
+      <p>This is an <em>active-set</em> method. It loops through four steps:</p>
+      <ol class="steps">
+        <li>Guess which nodes are wet.</li>
+        <li>Solve the coupled nonlinear system, with \(T = T_m\) on wet nodes and the energy balance on dry ones. Newton's method comes first, with a general root solver as the fallback.</li>
+        <li>Move wet nodes whose freeze demand exceeds their water to the dry set. Move dry nodes warmer than \(T_m\) to the wet set.</li>
+        <li>Repeat until the set stops changing.</li>
+      </ol>
+      <p>The loop runs at most 50 times, and a set that repeats stops the solver with an error. Conduction enters through one matrix: the response of the solid's heat equation, advanced by a backward-Euler step, to the surface temperatures. The solver eliminates the solid once per step to get it.</p>
       <div class="callout code"><div class="callout-title">Where it lives</div>
-        <p><code>icing/nodal_increment.py</code> → <code>advance_nodal_increment()</code>: "transport then phase (first-order splitting)" on fixed dual cells, with mass and external-energy ledgers. <code>icing/nodal_phase.py</code> → <code>NodalBoundary.phase()</code>, <code>.transport()</code>. <code>icing/solid_phase.py</code> → <code>_phase_with_contact()</code>. <code>icing/thermal_coupling.py</code> → <code>phase_with_substrate()</code>, <code>phase_with_column()</code>. <code>icing/nodal_loads.py</code> → <code>nodal_loads_from_snapshot()</code> (maps CFD and collection onto the current wall). <code>icing/nodal_balance.py</code> → <code>stored_totals()</code>, <code>audit_snapshot_balance()</code>.</p></div>
-      <h3>The exposure-wide ledger</h3>
-      <p>Across restarts and geometry updates, <code>nodal_balance.stored_totals()</code> counts what the state holds, in the same enthalpy reference:</p>
-      $$ E_\text{stored} = \sum_\text{nodes} C_j\,(T_j - T_m) \; - \; L_f\,M_\text{ice} \; + \; E_\text{film}, $$
-      <p>the solid's sensible heat from its current nodal temperatures and heat capacities, minus the latent heat of all ice, plus the film's sensible energy. <code>audit_snapshot_balance()</code> checks that stored mass plus evaporated mass plus runoff equals initial mass plus all incoming water (to \(10^{-10}\) relative), and that the change in stored energy equals the external energy recorded step by step (to \(10^{-8}\)). The RG-15 rime shots report residuals of this kind in <code>ice/summary.json</code>, for example a mass residual of \(-9.5\times10^{-18}\) kg/m and an energy residual of \(4.0\times10^{-8}\) J/m for <code>ms_rg15c</code> shot 1, which also reports <code>film_kg_m = 0</code>: the rime run never kept liquid water.</p>
-      <p>For sharp phase interfaces, <code>interface_heat.recover_interface_heat()</code> recovers the conductive heat rates on each side of a paired ice/water edge from one-sided linear finite-element gradients. Its docstring is explicit that these are not equilibrated fluxes and need spatial convergence before use; it is a building block for the glaze and melting work, not part of the cold balance above.</p>
+        <p><code>icing/nodal_increment.py</code> → <code>advance_nodal_increment()</code>: transport then phase (first-order splitting) on fixed dual cells, with mass and external-energy ledgers. <code>icing/nodal_phase.py</code> → <code>NodalBoundary.phase()</code>, <code>.transport()</code>. <code>icing/solid_phase.py</code> → <code>_phase_with_contact()</code>. <code>icing/thermal_coupling.py</code> → <code>phase_with_substrate()</code>, <code>phase_with_column()</code>. <code>icing/nodal_loads.py</code> → <code>nodal_loads_from_snapshot()</code> (maps CFD and collection onto the current wall). <code>icing/nodal_balance.py</code> → <code>stored_totals()</code>, <code>audit_snapshot_balance()</code>.</p></div>
+      <details class="history"><summary>Background: the single-panel version and a building block for melting</summary>
+        <p>The projection onto dual cells is <code>NodalBoundary.project_mass()</code>; the fallback root solver is <code>scipy.optimize.root</code>; a repeated set raises "active set cycled". The single-panel version of the elimination is <code>thermal_coupling._phase_response()</code>. It solves the slab twice from the same initial state, at \(T_m\) and at \(T_m - 1\)&nbsp;K, reads off the linear response \(q = G(T_s - T_\text{ref})\), and uses it as a substrate conductance in the ordinary phase closure. Only then does it advance the solid once, at the accepted \(T_s\). The heat flowing into the solid cancels in the combined ledger, leaving only solid storage and heat lost through the back face. Separately, <code>interface_heat.recover_interface_heat()</code> recovers the conductive heat on each side of a paired ice/water edge from one-sided finite-element gradients. Its docstring warns that these are not equilibrated fluxes and need spatial convergence before use. It is a building block for the glaze and melting work, not part of the cold balance.</p>
+      </details>
 
+      <h3>The exposure-wide ledger</h3>
+      <p>Across restarts and geometry updates, the solver counts what the state holds, in the same enthalpy reference:</p>
+      $$ E_\text{stored} = \sum_\text{nodes} C_j\,(T_j - T_m) \; - \; L_f\,M_\text{ice} \; + \; E_\text{film}. $$
+      <p>The terms are the solid's sensible heat (nodal temperatures \(T_j\), heat capacities \(C_j\)), the latent heat of all ice, and the film's sensible energy. An audit checks two balances:</p>
+      <ul>
+        <li>Stored mass plus evaporated mass plus runoff must equal the initial mass plus all incoming water, to within \(10^{-10}\) of the mass involved.</li>
+        <li>The change in stored energy must equal the external energy recorded step by step, to within \(10^{-8}\) of the largest energy involved, the latent heat of all ice included.</li>
+      </ul>
+      <p>Shot 1 of the 263.15&nbsp;K rime campaign had a mass residual of \(-9.5\times10^{-18}\)&nbsp;kg/m and an energy residual of \(4.0\times10^{-8}\)&nbsp;J/m. It also reported no film at all: that rime run never kept liquid water.</p>
+      <details class="history"><summary>Evidence: the shot-1 numbers</summary>
+        <p>The stored totals are <code>nodal_balance.stored_totals()</code>, the audit <code>audit_snapshot_balance()</code>. The residuals and <code>film_kg_m = 0</code> are from <code>ice/summary.json</code> of <code>ms_rg15c</code> shot 1.</p>
+      </details>
+
+      <!-- ============================================================ -->
       <h2 id="limits">Assumptions and limits <span class="level advanced">Advanced</span></h2>
       <div class="callout limits"><div class="callout-title">Assumptions and limits</div>
         <ul>
-          <li><strong>Quasi-steady, equilibrium surface.</strong> The control volume stores no heat. Wet film is at exactly \(T_m\) in the default path; there is no supercooled film and no nucleation delay.</li>
-          <li><strong>Cold range only.</strong> <code>ThermalEnvironment.validate()</code> accepts air and droplet temperatures from 223.15 to 273.15 K. Melting, warm film over ice and dry ice above \(T_m\) raise errors.</li>
-          <li><strong>Lewis number one</strong>, no condensation and no sublimation of pre-existing ice on the cold path. PHYSICS_REVIEW.md notes Chilton-Colburn with Le ≈ 0.85 would raise mass transfer by about 11 %.</li>
-          <li><strong>Recovery factor 0.85</strong> is an assumption, not a measured distribution (HEAT_TRANSFER_CONTRACT.md). Laminar and turbulent recovery factors are not distinguished.</li>
-          <li><strong>Heat-transfer coefficient</strong> from a single isothermal-wall CFD probe. Its accuracy on rough ice is a separate, open question (<a href="airflow.html">Step 3</a>).</li>
-          <li><strong>Not modelled</strong> in the cold closure (MODELS.md): radiation, mechanical work and viscous dissipation in the film, splash (except the opt-in correlation), detachment and roughness-dependent heat transfer within this step.</li>
-          <li><strong>Verified, not validated.</strong> The ledgers and analytical tests (for example <code>tests/test_heat_reference.py</code>, the Stefan problem in PHYSICS_REVIEW.md) check the bookkeeping and special solutions. No ice-shape validation of this thermal model against experiment exists yet.</li>
+          <li><strong>Quasi-steady, equilibrium surface.</strong> The control volume stores no heat. In the default path, wet film is at exactly \(T_m\): there is no supercooled film and no nucleation delay.</li>
+          <li><strong>Cold range only.</strong> Air and droplet temperatures must lie between 223.15 and 273.15&nbsp;K. Melting, warm film over ice and dry ice above \(T_m\) stop the solver with an error.</li>
+          <li><strong>Lewis number one.</strong> The cold path has no condensation and no sublimation of existing ice. A Chilton-Colburn form with Le ≈ 0.85 would raise mass transfer by about 11&nbsp;%.</li>
+          <li><strong>Recovery factor 0.85</strong> is an assumption, not a measured distribution. Laminar and turbulent recovery factors are not distinguished.</li>
+          <li><strong>Heat-transfer coefficient</strong> from a single isothermal-wall CFD solution. Its accuracy on rough ice is a separate, open question (<a href="airflow.html">Step 3</a>).</li>
+          <li><strong>Not modelled</strong> in the cold closure: radiation, mechanical work and viscous heating in the film, detachment, and roughness-dependent heat transfer within this step. Splash enters only through an opt-in correlation.</li>
+          <li><strong>Verified, not validated.</strong> The ledgers and analytical tests, such as the Stefan problem, check the bookkeeping and special solutions. No ice-shape validation of this thermal model against experiment exists yet.</li>
         </ul></div>
+      <details class="history"><summary>Evidence: sources for the limits</summary>
+        <p>The temperature range is enforced by <code>ThermalEnvironment.validate()</code>. The Chilton-Colburn estimate is in PHYSICS_REVIEW.md (2026-11-05). The recovery-factor caveat is in HEAT_TRANSFER_CONTRACT.md and in the docstring of <code>local_recovery_temperature()</code>. The list of terms not modelled is from MODELS.md. Tests include <code>tests/test_heat_reference.py</code>; the Stefan comparison is recorded in PHYSICS_REVIEW.md.</p>
+      </details>
     </article>
   </main>
 </div>

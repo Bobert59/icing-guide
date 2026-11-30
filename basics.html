@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -55,12 +55,12 @@
 
       <figure>
         <div class="frame"><img src="figures/basics_droplet_bins.png" alt="Bar chart of seven droplet size bins and their mass fractions"></div>
-        <figcaption><b>Figure 1.</b> The cloud of the RG-15 test case (2nd Ice Prediction Workshop, IPW-2),
-          as it appears in the case file <code>nodal_case_32.json</code>. Seven droplet sizes from 7.3 to
-          81.3 µm carry 5–30 % of the water each. The 26.8 µm bin carries the most and sits at the measured MVD
-          (26.8 µm, <code>data/rg15_ipw2/conditions.json</code>). Large droplets are few, but they hit the
-          wing over a wider area.</figcaption>
+        <figcaption><b>Figure 1.</b> The seven droplet size bins of the RG-15 test cloud.</figcaption>
       </figure>
+      <p>Figure 1 shows the cloud of the RG-15 test case, from the 2nd Ice Prediction Workshop (IPW-2). Seven
+        droplet sizes, from 7.3 to 81.3&nbsp;µm, each carry 5–30&nbsp;% of the water. The 26.8&nbsp;µm bin carries
+        the most, and it sits at the measured MVD. Large droplets are few, but they hit the wing over a wider
+        area.</p>
 
       <h2 id="catch">How much water hits the wing <span class="level basic">Basic</span></h2>
       <p>Air flowing towards a wing slows down and turns to pass around it. Droplets are much denser than air,
@@ -105,10 +105,11 @@
           <text x="405" y="248" class="d-muted" fill="var(--ok)">impact zone Δs</text>
         </svg>
         </div>
-        <figcaption><b>Figure 2.</b> A sketch of droplet impingement (not to scale). Droplets (blue) cross the
-          air streamlines (dotted) because of their inertia. The outermost droplets that still touch the wing
-          mark the <b>impingement limits</b>. Real computed trajectories are on the <a href="droplets.html">droplets page</a>.</figcaption>
+        <figcaption><b>Figure 2.</b> A sketch of droplet impingement, not to scale.</figcaption>
       </figure>
+      <p>In Figure 2, the droplets (blue) cross the air streamlines (dotted) because of their inertia. The
+        outermost droplets that still touch the wing mark the <b>impingement limits</b>. Real computed
+        trajectories are on the <a href="droplets.html">droplets page</a>.</p>
 
       <p>The local <strong>collection efficiency</strong> β compares the water that actually lands on a piece
         of wall with the water that would land if the droplets did not swerve at all:</p>
@@ -162,15 +163,15 @@
 
       <figure class="wide">
         <div class="frame"><img src="figures/basics_rime_mixed_glaze.png" alt="Three measured ice outlines on the RG-15 airfoil: rime, mixed and glaze"></div>
-        <figcaption><b>Figure 3.</b> Real measured ice shapes from the RG-15 experiments used as this project's
-          main benchmark (<code>data/rg15_ipw2/processed/*_open_x35mm.csv</code>). The cloud, speed (25 m/s) and
-          exposure (1200 s) are the same; only the air temperature changes. <b>(1)</b> Rime at −10 °C: a pointed
-          shape that grows straight into the flow. <b>(4)</b> Mixed at −4 °C: a blunter, flatter front.
-          <b>(2, 3)</b> Glaze at −2 °C: water runs back and freezes off the stagnation line, forming an upper
-          horn (2) and a lower ridge (3). The outlines are open curves that stop 35 mm behind the leading edge.
-          Their exact registration on the airfoil is uncertain by a fraction of a millimetre (see
-          <a href="validation.html">validation</a>).</figcaption>
+        <figcaption><b>Figure 3.</b> Measured rime, mixed and glaze ice shapes on the RG-15 airfoil.</figcaption>
       </figure>
+      <p>Figure 3 shows real measured ice shapes from the RG-15 experiments, this project's main benchmark.
+        The cloud, the speed (25&nbsp;m/s) and the exposure (1200&nbsp;s) are the same in all three; only the air
+        temperature changes. Rime at −10&nbsp;°C <b>(1)</b> is a pointed shape that grows straight into the flow.
+        Mixed ice at −4&nbsp;°C <b>(4)</b> has a blunter, flatter front. In glaze at −2&nbsp;°C, water runs back and
+        freezes away from the stagnation line, forming an upper horn <b>(2)</b> and a lower ridge <b>(3)</b>.
+        The outlines are open curves that stop 35&nbsp;mm behind the leading edge. How exactly they sit on the
+        airfoil is discussed on the <a href="validation.html">validation page</a>.</p>
 
       <h2 id="numbers">Putting numbers on it <span class="level intermediate">Intermediate</span></h2>
       <p>Two back-of-the-envelope estimates, using the RG-15 conditions, show the size of things.</p>
@@ -224,7 +225,7 @@
         <tr><th>Physical idea</th><th>In the solver</th><th>Page</th></tr>
         <tr><td>Airflow, heat-transfer coefficient \(h\), wall shear</td><td>SU2 RANS with an isothermal wall; wall fields read back by <code>fields.py</code></td><td><a href="airflow.html">3</a></td></tr>
         <tr><td>Droplet paths, β, impingement limits</td><td>Lagrangian trajectories in <code>droplets.py</code>, with mass-weighted seeds and size bins</td><td><a href="droplets.html">4</a></td></tr>
-        <tr><td>Messinger balance, freezing fraction</td><td><code>thermo.py</code> (panel model), <code>nodal_phase.py</code> (conducting path)</td><td><a href="thermo.html">5</a></td></tr>
+        <tr><td>Messinger balance, freezing fraction</td><td><code>thermo.py</code> (panel model), <code>nodal_phase.py</code> (cold path), <code>coupled_phase_columns.py</code> (phase-aware path)</td><td><a href="thermo.html">5</a></td></tr>
         <tr><td>Runback film</td><td>Thin-film lubrication flux with finite volumes on wall panels</td><td><a href="film.html">6</a></td></tr>
         <tr><td>Conduction into ice and airfoil</td><td>2D triangle mesh of ice + substrate, enthalpy method</td><td><a href="solid.html">7</a></td></tr>
         <tr><td>Ice thickness from mass</td><td>Mass → volume with ice density; layered growth of the wall</td><td><a href="growth.html">8</a></td></tr>

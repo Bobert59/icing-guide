@@ -20,7 +20,7 @@
     <article class="content">
       <div class="kicker">Step 10 · Advanced</div>
       <h1>Glaze: phase-aware ice</h1>
-      <p class="lede">Near 0&nbsp;°C, water does not all freeze where it lands. Some of it runs back as a film, ice grows underneath that film, and parts can melt, refreeze or end up trapped under a thin crust. This page explains how the solver's glaze path represents all of that. You will see how it stores ice and water together, solves their heat flow in one system, decides when ice becomes part of the wall the airflow sees, and keeps runs of many hours alive and repeatable.</p>
+      <p class="lede">Near 0&nbsp;°C, water does not all freeze where it lands. Some runs back as a film, ice grows underneath it, and parts can melt, refreeze or end up trapped under a crust. This page explains how the solver's glaze path represents all of that: how it stores ice and water together, solves their heat flow in one system, decides when ice joins the wall the airflow sees, and keeps long runs alive. Current campaigns use the same path in rime conditions, where it reduces to dry rime growth.</p>
 
       <div class="toc"><strong>On this page</strong>
         <ol>
@@ -40,7 +40,7 @@
 
       <!-- ============================================================ -->
       <h2 id="why">Why glaze needs more than the rime model <span class="level basic">Basic</span></h2>
-      <p>The rime path (<a href="solid.html">Step 7</a>) assumes a cold world. Liquid exists only as a film sitting exactly at 0&nbsp;°C on top of the ice. Everything underneath is solid and colder than 0&nbsp;°C, and a point that warms above 0&nbsp;°C counts as an error. That picture fits rime ice well, because almost all the water freezes on impact.</p>
+      <p>The cold rime path (<a href="solid.html">Step 7</a>) assumes a cold world. Liquid exists only as a film sitting exactly at 0&nbsp;°C on top of the ice. Everything underneath is solid and colder than 0&nbsp;°C, and a point that warms above 0&nbsp;°C counts as an error. That picture fits rime ice well, because almost all the water freezes on impact.</p>
       <p>Glaze breaks every part of that picture:</p>
       <ul>
         <li><strong>A real liquid film.</strong> Only part of the water freezes. The rest flows downstream, pushed by the air, and freezes somewhere else (<a href="film.html">Step 6</a>).</li>
@@ -48,10 +48,15 @@
         <li><strong>Melting and refreezing.</strong> Warm water, latent heat and aerodynamic heating can bring ice back to 0&nbsp;°C and melt it.</li>
         <li><strong>Crusts and trapped water.</strong> A frozen cap can form over water. The water underneath can no longer run back.</li>
       </ul>
-      <p>Icing codes that handle these effects are often called SWIM-type models, short for shallow-water icing models. The name comes from the work of Bourgault, Beaugendre and Habashi (2000) and from NASA's GlennICE. Such a model needs equations for the film's mass and energy, heat conduction through film, ice and wing, latent heat, vapour exchange with the air, crusts, and a rule that says whether a surface is dry, wet and freezing, or wet and above freezing. The glaze path covers each of these in some form. The project's design note, <code>docs/GLAZE_SWIM.md</code>, has a table of which part of the code handles which term.</p>
+      <p>Icing codes that handle these effects are often called SWIM-type models, short for shallow-water icing models. Such a model needs the film's mass and energy, heat conduction through film, ice and wing, latent heat, vapour exchange and crusts. The glaze path covers each of these in some form.</p>
+      <p>Current campaigns run on the glaze path in rime conditions as well. When every drop freezes on impact, the columns stay nearly empty and the path reduces to dry rime growth. It still brings what the cold path lacks: closure of narrowing valleys in the ice, vapour exchange in both directions, and re-meshing of the solid.</p>
+      <details class="history"><summary>Background: SWIM-type models</summary>
+        <p>The name comes from the work of Bourgault, Beaugendre and Habashi (2000) and from NASA's GlennICE. Such a model also needs a rule that says whether a surface is dry, wet and freezing, or wet and above freezing. The design note <code>docs/GLAZE_SWIM.md</code> has a table of which part of the code handles which term.</p>
+        <p>Rime campaigns moved to the glaze path after a cold-path run stopped on a stagnant slot at the horn root (docs/RIME_GLAZE_MERGE_INVESTIGATION.md, 2026-11-20). Both models share the campaign driver; <code>"ice_model"</code> selects only the ice stage and the shot-end solid update. Each package declares <code>vapor_deposition</code>, since frost is unvalidated and adds about 7-9&nbsp;% per shot on RG-15 3.3.</p>
+      </details>
 
       <div class="callout plain"><div class="callout-title">In plain words</div>
-        <p>For glaze, the solver stops treating the water film as a single number per wall point. Instead it stacks small cells on every wall point, and each cell knows how much ice and how much liquid it holds. Heat flows through the stack and into the ice below in one solve. Once the ice at the bottom of a stack is thick enough, it joins the solid wall that the airflow sees.</p></div>
+        <p>The solver stacks small cells on every wall point, and each cell knows how much ice and how much liquid it holds. Heat flows through the stack and into the ice below in one solve. Once the ice at the bottom of a stack is thick enough, it joins the solid wall that the airflow sees.</p></div>
 
       <!-- ============================================================ -->
       <h2 id="columns">Phase-aware columns <span class="level basic">Basic</span></h2>
@@ -85,7 +90,7 @@ class PhaseColumns:
         <li>Ice is <strong>basal</strong>, meaning attached to the wall, if no cell between it and the wall holds any liquid.</li>
         <li>Everything else is <strong>retained</strong>: water under a crust, water in a slush cell, and ice floating above water.</li>
       </ul>
-      <p>A slush cell therefore blocks the path in both directions. The model makes no guess about how easily water seeps through slush. It moves water only along a path it can prove is pure liquid, and moves ice only along a path it can prove is pure ice.</p>
+      <p>A slush cell therefore blocks the path in both directions. The model makes no guess about seepage through slush: it moves water or ice only along a path it can prove is pure liquid or pure ice.</p>
 <pre><code class="language-python">_,liquid,ice=state.phase()
 exposed=np.flip(np.cumprod(np.flip(ice==0.,axis=1),axis=1).astype(bool),axis=1)
 basal=np.cumprod(liquid==0.,axis=1).astype(bool)
@@ -97,9 +102,9 @@ return ColumnTopology(np.where(exposed,liquid,0.),np.where(exposed,0.,liquid),
 
       <figure>
         <div class="frame diagram-frame">
-        <svg class="diagram" viewBox="0 0 800 300" role="img" aria-label="Four example columns showing basal ice, exposed liquid, mixed cells and crusts">
-          <rect x="40" y="250" width="720" height="30" fill="#d9d4cb" stroke="var(--muted)"/>
-          <text x="400" y="270" text-anchor="middle" class="d-muted">solid: substrate + promoted ice (enthalpy FEM)</text>
+        <svg class="diagram" viewBox="0 100 800 190" role="img" aria-label="Four example columns showing basal ice, exposed liquid, mixed cells and crusts">
+          <rect x="40" y="250" width="720" height="30" fill="var(--surface-2)" stroke="var(--muted)"/>
+          <text x="400" y="270" text-anchor="middle" class="d-muted">solid wall</text>
           <!-- col 1 -->
           <rect x="80" y="220" width="100" height="30" class="d-accent"/>
           <rect x="80" y="160" width="100" height="60" class="d-ok"/>
@@ -115,7 +120,7 @@ return ColumnTopology(np.where(exposed,liquid,0.),np.where(exposed,0.,liquid),
           <rect x="420" y="200" width="100" height="50" class="d-ok"/>
           <rect x="420" y="180" width="100" height="20" fill="var(--accent)" stroke="var(--accent)"/>
           <text x="470" y="230" text-anchor="middle" class="d-muted">retained liquid</text>
-          <text x="470" y="195" text-anchor="middle" fill="white" font-size="12">crust</text>
+          <text x="528" y="194" class="d-muted">crust</text>
           <text x="470" y="140" text-anchor="middle" class="d-text">water under a crust</text>
           <!-- col 4 -->
           <rect x="590" y="150" width="100" height="100" class="d-accent"/>
@@ -123,18 +128,17 @@ return ColumnTopology(np.where(exposed,liquid,0.),np.where(exposed,0.,liquid),
           <line x1="580" y1="232" x2="700" y2="232" stroke="var(--warm)" stroke-width="2" stroke-dasharray="6 3"/>
           <text x="710" y="236" class="d-muted">5 µm</text>
           <text x="640" y="140" text-anchor="middle" class="d-text">ready to promote</text>
-          <text x="40" y="40" class="d-text">air</text>
-          <text x="40" y="60" class="d-muted">droplets enter the top cell; convection and vapour act on the top face</text>
-          <text x="40" y="80" class="d-muted">only exposed liquid runs back; only basal ice is promoted into the solid</text>
+          <text x="40" y="125" class="d-text">air</text>
         </svg>
         </div>
-        <figcaption><b>Figure 1.</b> The four column states the solver tells apart, with the wall at the bottom and the air at the top. From left to right: a running film over basal ice, a stack of slush cells at 0&nbsp;°C, water trapped under a crust, and a thick layer of basal ice. Only exposed liquid runs back. Only basal ice moves into the solid wall, and only once it is at least 5&nbsp;µm thick (dashed line, right). Thinner basal ice waits in its column, where it still takes full part in the heat solve.</figcaption>
+        <figcaption><b>Figure 1.</b> The four column states the solver tells apart, from the wall (bottom) to the air (top).</figcaption>
       </figure>
+      <p>Read Figure 1 from left to right: a running film over basal ice, slush cells at 0&nbsp;°C, water trapped under a crust, and a thick layer of basal ice. Only basal ice moves into the solid wall, and only once it is at least 5&nbsp;µm thick (the dashed line). Thinner basal ice waits in its column, where it still takes full part in the heat solve.</p>
 
       <p>Two further rules keep the columns realistic and small:</p>
       <ul>
-        <li><strong>Ice forms at the bottom of the film.</strong> When water in a running film freezes, the solver moves that ice into one pure ice cell at the bottom of the film. The liquid stays on top and keeps flowing. This is the usual thin-film assumption of Messinger- and SWIM-type models: ice accretes on the surface beneath a moving film.</li>
-        <li><strong>The number of cells stays bounded.</strong> After each step the solver merges neighbouring cells of the same kind, down to a small number per run (four in the RG-15 runs). It never merges across a boundary between ice and water.</li>
+        <li><strong>Ice forms at the bottom of the film.</strong> When water in a running film freezes, the solver moves that ice into one pure ice cell at the bottom of the film, and the liquid keeps flowing on top. This is the usual thin-film assumption of Messinger- and SWIM-type models.</li>
+        <li><strong>The number of cells stays bounded.</strong> After each step the solver merges neighbouring cells of the same kind, down to a few per run (four in the RG-15 runs). It never merges across a boundary between ice and water.</li>
       </ul>
       <details class="history"><summary>Background: why these two rules exist</summary>
         <p>Without the first rule, a top cell that cooled into the mixed state was classified as a crust, and the whole film froze in place (GLAZE_ROBUSTNESS.md, incident R5). Without the second, the number of cells doubled every interval (R9, R16). The first rule is the glaze control <code>film_ice_settling</code>, on by default; the second is <code>consolidate_phase_columns</code> with the control <code>depth_cells</code>.</p>
@@ -142,28 +146,38 @@ return ColumnTopology(np.where(exposed,liquid,0.),np.where(exposed,0.,liquid),
 
       <!-- ============================================================ -->
       <h2 id="realstate">A real glaze state, row by row <span class="level intermediate">Intermediate</span></h2>
-      <p>Figure 2 shows what the columns look like in a real run: the RG-15 glaze case 3.2, with air at −4&nbsp;°C and 25&nbsp;m/s, after 922&nbsp;s of icing. Start with the left panel to see where on the wing each kind of column sits. Then read the four stacks on the right from bottom to top.</p>
+      <p>Figure 2 shows the columns in a real run: RG-15 glaze case 3.2, with air at −4&nbsp;°C and 25&nbsp;m/s, after 922&nbsp;s of icing. Start with the left panel: the solid coloured by temperature, and each wall row as a dot coloured by its column state and sized by its thickness.</p>
       <figure>
         <div class="frame"><img src="figures/glaze_columns.png" alt="Glaze ice at 922 s coloured by solid temperature, wall rows coloured by column state, and four example column stacks"></div>
-        <figcaption><b>Figure 2.</b> RG-15 glaze case 3.2 at 922&nbsp;s, its last valid checkpoint. <b>Left:</b> the solid (ice on a PLA wing) coloured by temperature, from −3.7&nbsp;°C to 0&nbsp;°C. Each dot is a wall row, coloured by its column state and sized by column thickness. <b>Right:</b> the cells of four rows, picked automatically from the data. <b>A:</b> classic glaze, 0.5&nbsp;µm of basal ice under 5.8&nbsp;µm of running film. <b>B:</b> five slush cells at 0&nbsp;°C, 2.6&nbsp;µm in all, which block both runback and transfer to the wall. <b>C:</b> 162&nbsp;µm of water with no ice, on the lower surface where runback collects. <b>D:</b> 294&nbsp;µm of basal ice at the ice tip, still waiting in its column. Over the whole wall, 880 rows hold basal ice (1.38&nbsp;g/m), 43 hold exposed liquid (0.30&nbsp;g/m) and 10 hold retained water (4.5&nbsp;mg/m). Data: <code>runs/nibi/glz81_32/package/results_32/shot_06/ice/slot_1</code>; script <code>_build/fig_glaze.py</code>.</figcaption>
+        <figcaption><b>Figure 2.</b> Column states along the wall of RG-15 glaze case 3.2 at 922&nbsp;s, with four example stacks.</figcaption>
       </figure>
-      <p>Row D is worth a closer look. Basal ice thicker than 5&nbsp;µm normally moves into the solid wall, but each transfer is capped, and the solver holds it back where the wall cannot take it (see the next sections). The checkpoint does not record which limit held this row. Other saved states show the same pattern: a few rows at a sharp feature hold hundreds of micrometres of waiting ice. That pattern changed how the solver's quality check on column ice is defined, as described below.</p>
+      <p>Then read the four stacks on the right from bottom to top. The script picked them from the data:</p>
+      <ul>
+        <li><strong>A, film:</strong> classic glaze, 0.5&nbsp;µm of basal ice under 5.8&nbsp;µm of running film.</li>
+        <li><strong>B, slush:</strong> five slush cells at 0&nbsp;°C, 2.6&nbsp;µm in all.</li>
+        <li><strong>C, pool:</strong> 162&nbsp;µm of water with no ice, on the lower surface where runback collects.</li>
+        <li><strong>D, thick ice:</strong> 294&nbsp;µm of basal ice at the ice tip, still waiting in its column.</li>
+      </ul>
+      <p>Row D is worth a closer look. Basal ice thicker than 5&nbsp;µm normally moves into the solid wall, but each transfer is capped and held back where the wall cannot take it (see the next sections). Other saved states show the same pattern: a few rows at a sharp feature hold hundreds of micrometres of waiting ice. That pattern shaped the solver's quality check on column ice, described below.</p>
+      <details class="history"><summary>Evidence: data behind Figure 2</summary>
+        <p>The state is the last valid checkpoint of shot 6, <code>runs/nibi/glz81_32/package/results_32/shot_06/ice/slot_1</code>; the later slot at 926&nbsp;s holds the flat element described under failures. The wing is PLA; the solid temperature ranges from −3.7&nbsp;°C to 0&nbsp;°C. Over the whole wall, 880 rows hold basal ice (1.38&nbsp;g/m), 43 hold exposed liquid (0.30&nbsp;g/m) and 10 hold retained water (4.5&nbsp;mg/m). Script: <code>_build/fig_glaze.py</code> (<code>fig_columns</code>). Figures 2, 4 and 7 come from the v8.1 runs, which used 4 promotion passes, no merge-scale floor and no interval rescue.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="solve">One coupled solve: columns + solid <span class="level intermediate">Intermediate</span></h2>
-      <p>Heat has to flow freely between the water in the columns, the ice below it and the wing. The solver therefore puts the solid and every column into <strong>one</strong> implicit enthalpy system and solves it with the same solver as the rime path (<a href="solid.html#enthalpy">Step 7</a>). A film only microns thick is coupled very strongly to the wall beneath it, so the two must be solved together rather than one after the other.</p>
+      <p>Heat has to flow freely between the water in the columns, the ice below it and the wing. A film only microns thick is coupled very strongly to the wall beneath it. The solver therefore puts the solid and every column into <strong>one</strong> implicit enthalpy system, solved as on the rime path (<a href="solid.html#enthalpy">Step 7</a>).</p>
       <p>The bottom cell of each column is bonded to its wall node, as if frozen to it with no gap. At the top face of each column, three things exchange heat and mass with the air:</p>
       <ul>
         <li>convection towards the recovery temperature, using the heat-transfer coefficient \( h \) from the CFD;</li>
         <li>an optional extra heat flux;</li>
-        <li>vapour exchange: evaporation or sublimation away from the surface, or condensation onto it.</li>
+        <li>vapour exchange: evaporation or sublimation away from the surface, or frost and dew onto it. A glaze control can switch off these gains.</li>
       </ul>
       <p>The vapour mass rate per unit area follows the same analogy between heat and mass transfer as the rest of the solver:</p>
       $$ \dot m_v = g\,\big(\rho_{sat}(T_s) - \rho_\infty\big), \qquad g = \frac{h}{\rho_{air}\,c_{p,air}}. $$
-      <p>Here \( \rho_{sat}(T_s) \) is the vapour density at saturation at the surface temperature \( T_s \), and \( \rho_\infty \) is the vapour density in the free stream. The solver uses saturation over liquid water when the top cell is liquid, and over ice when it is ice. A positive \( \dot m_v \) means water leaves the surface. Each kilogram that leaves takes its vapour enthalpy with it. When the vapour comes from ice, this automatically includes the latent heat of fusion, so sublimation costs more energy than evaporation, as it should.</p>
+      <p>Here \( \rho_{sat}(T_s) \) is the saturation vapour density at the surface temperature \( T_s \), over liquid or over ice to match the top cell, and \( \rho_\infty \) is the free-stream vapour density. A positive \( \dot m_v \) means water leaves the surface and takes its vapour enthalpy with it. Vapour from ice therefore also carries the latent heat of fusion, so sublimation costs more energy than evaporation, as it should.</p>
       <p>Two numerical safeguards matter here:</p>
       <ul>
-        <li><strong>Very thin films join the wall node.</strong> A column thinner than 1&nbsp;µm, or thinner than 20&nbsp;µm with a Biot number \( h\,\delta/k \) below 0.02, gets no unknowns of its own. Here \( \delta \) is its thickness and \( k \) its conductivity. Such a film is at the wall temperature to within that Biot number anyway. Its water and heat are added to the wall node for the solve and handed back afterwards.</li>
+        <li><strong>Very thin films join the wall node.</strong> A column thinner than 1&nbsp;µm, or thinner than 20&nbsp;µm with a Biot number \( h\,\delta/k \) below 0.02, gets no unknowns of its own (\( \delta \) is its thickness, \( k \) its conductivity). Such a film is at the wall temperature anyway. Its water and heat join the wall node for the solve.</li>
         <li><strong>A sink cannot remove more than there is.</strong> If a film would evaporate completely within a step, the solver charges exactly the latent heat of the water it holds, no more.</li>
       </ul>
 
@@ -190,7 +204,7 @@ evolved=replace(evolved,columns=consolidate_phase_columns(evolved.columns,depth_
 </code></pre>
       <div class="code-src">icing/collected_coupled_melt.py, _glaze_substep() (simplified)</div>
       <div class="callout why"><div class="callout-title">Why sub-steps</div>
-        <p>Depositing, running back and freezing happen one after another within a step, not at the same time. The longer the step, the larger the error this splitting makes. With a single 4&nbsp;s step, all the water of an interval ran back before any of it could freeze. On RG-15 shot 1, the film left after an interval grew from almost nothing at a 4&nbsp;s step to a steady value once the step was 1&nbsp;s or shorter. The 0.25&nbsp;s sub-step is checked on real loads before every run package is frozen.</p></div>
+        <p>Depositing, running back and freezing happen one after another within a step, not at the same time, and a longer step makes this splitting error larger. With a single 4&nbsp;s step, all the water of an interval ran back before any of it could freeze. The 0.25&nbsp;s sub-step is checked on real loads before every run package is frozen.</p></div>
       <details class="history"><summary>Evidence: the sub-step study and the failures behind the safeguards</summary>
         <p>The film inventories for steps of 4, 2, 1 and 0.5&nbsp;s were 1.4×10⁻⁸, 3.4×10⁻⁵, 4.8×10⁻⁵ and 4.9×10⁻⁵&nbsp;kg/m (GLAZE_ROBUSTNESS.md, R21; invariant I7 requires the check before freezing a package). The thin-film rule replaced nearly massless unknowns that caused stiff-contact failures (R1, R2, R11, R17, R19). The rule that no sink removes more than its inventory is invariant I10. The coupled assembly is <code>coupled_phase_columns.advance_coupled_columns</code>; it uses the conductance \( G = 2kL/\Delta z \) of the bottom half-cell only.</p>
       </details>
@@ -204,7 +218,40 @@ evolved=replace(evolved,columns=consolidate_phase_columns(evolved.columns,depth_
         <li>It moves the wall outward by the matching volume, with the same growth method as the rime path (<a href="growth.html">Step 8</a>).</li>
         <li>It adds the new ice to the solid mesh with its heat content unchanged, and maps what is left of each column onto the moved wall.</li>
       </ol>
-      <p>Slush cells, and ice separated from the wall by water, stay in their columns.</p>
+      <p>Slush cells, and ice separated from the wall by water, stay in their columns. Figure 3 shows one row before and after. The basal ice cells become a new layer of the solid, the wall moves out by their thickness, and the liquid stays on top.</p>
+      <figure>
+        <div class="frame diagram-frame">
+        <svg class="diagram" viewBox="0 30 800 230" role="img" aria-label="One wall row before and after promotion: basal ice cells leave the column and become solid, the wall moves outward, liquid stays on top">
+          <defs>
+            <marker id="gl-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+          </defs>
+          <text x="200" y="60" text-anchor="middle" class="d-text" font-weight="700">before</text>
+          <rect x="150" y="190" width="100" height="50" fill="var(--surface-2)" stroke="var(--muted)"/>
+          <text x="200" y="220" text-anchor="middle" class="d-muted">solid</text>
+          <rect x="150" y="170" width="100" height="20" class="d-accent"/>
+          <rect x="150" y="150" width="100" height="20" class="d-accent"/>
+          <rect x="150" y="110" width="100" height="40" class="d-ok"/>
+          <text x="262" y="135" class="d-muted">liquid</text>
+          <text x="262" y="175" class="d-muted">basal ice</text>
+          <line x1="120" y1="190" x2="250" y2="190" stroke="var(--text)" stroke-width="2.5"/>
+          <text x="112" y="194" text-anchor="end" class="d-muted">wall</text>
+          <line x1="370" y1="160" x2="440" y2="160" class="d-arrow" marker-end="url(#gl-p)"/>
+          <text x="405" y="148" text-anchor="middle" class="d-muted">promote</text>
+          <text x="600" y="60" text-anchor="middle" class="d-text" font-weight="700">after</text>
+          <rect x="550" y="190" width="100" height="50" fill="var(--surface-2)" stroke="var(--muted)"/>
+          <text x="600" y="220" text-anchor="middle" class="d-muted">solid</text>
+          <rect x="550" y="150" width="100" height="40" fill="var(--accent-soft)" stroke="var(--muted)"/>
+          <text x="600" y="175" text-anchor="middle" class="d-muted">new solid</text>
+          <rect x="550" y="110" width="100" height="40" class="d-ok"/>
+          <text x="662" y="135" class="d-muted">liquid</text>
+          <line x1="520" y1="150" x2="650" y2="150" stroke="var(--text)" stroke-width="2.5"/>
+          <text x="512" y="154" text-anchor="end" class="d-muted">new wall</text>
+          <line x1="520" y1="190" x2="680" y2="190" stroke="var(--warm)" stroke-width="1.5" stroke-dasharray="5 3"/>
+          <text x="688" y="194" class="d-muted">old wall</text>
+        </svg>
+        </div>
+        <figcaption><b>Figure 3.</b> One wall row before and after its basal ice is promoted into the solid.</figcaption>
+      </figure>
 <pre><code class="language-python">topology=classify_phase_columns(state.columns)
 attached=topology.basal_ice_mass&gt;0
 basal=np.where(attached,state.columns.mass,0.).sum(axis=1)/(density*state.columns.lengths)
@@ -215,15 +262,18 @@ if not np.any(attached) or not np.any(np.where(attached.any(axis=1),basal,0.)&gt
     return ColumnIceGrowth(state,surface,none,none.copy(),0.,0.)
 </code></pre>
       <div class="code-src">icing/column_ice_growth.py, promote_basal_column_ice() (excerpt)</div>
-      <p>The excerpt is the gatekeeper. It measures the basal ice thickness of every row, ignores rows thinner than the minimum, and returns without doing anything unless at least one row has reached the trigger thickness.</p>
+      <p>The excerpt is the gatekeeper. It measures each row's basal ice, ignores rows below the minimum, and does nothing unless some row has reached the trigger.</p>
 
       <h3>When to promote: three limits</h3>
       <p>Promoting too eagerly creates tiny, flat triangles in the solid mesh. Such slivers make the heat solve so stiff that it stalls. Promoting too late lets the wall the CFD sees fall behind the real ice. Three limits balance the two:</p>
       <ul>
         <li><strong>A minimum thickness of 5&nbsp;µm.</strong> A row keeps thinner basal ice in its column. The cost is small: the CFD wall can trail the real ice by up to 5&nbsp;µm, about 1&nbsp;% of the 0.5&nbsp;mm roughness the CFD already assumes.</li>
-        <li><strong>A trigger and a cap.</strong> Nothing is promoted until some row's ice reaches 40&nbsp;% of the largest layer a panel can take in one step. No row then promotes more than 50&nbsp;% of that per pass, with at most four passes per interval. The last interval of each shot promotes everything above the minimum, so the next CFD solve sees nearly all the ice.</li>
-        <li><strong>Local throttling.</strong> If promotion would push a wall vertex too far or fold the wall over itself, the solver scales down only the rows that feed that vertex. The rest of the wall still promotes.</li>
+        <li><strong>A trigger and a cap.</strong> Nothing is promoted until some row's ice reaches 40&nbsp;% of the largest layer a panel can take in one step. No row then promotes more than 50&nbsp;% of that per pass. Passes repeat while some row still meets the trigger, up to four per interval by default and twelve in the current RG-15 packages. The last interval of each shot promotes everything above the minimum, so the next CFD solve sees nearly all the ice.</li>
+        <li><strong>Local throttling.</strong> If promotion would push a wall vertex too far, fold the wall or meet a cusp where the surface normal is undefined, the solver scales down only the rows that feed that vertex. The rest of the wall still promotes. Very short panels can be exempted from setting the step limit, so a sliver panel does not hold back its neighbours.</li>
       </ul>
+
+      <h3>Ice density</h3>
+      <p>By default every kilogram of promoted ice becomes solid at 917&nbsp;kg/m³. Real rime is lighter, because air is trapped between drops that freeze one by one on a dry surface. An optional accretion-density model tracks how each row's ice formed: rime from drops, ice frozen from liquid, or frost from vapour. Promotion gives the new solid the density and conductivity of that mix. Mass and energy are unchanged; only the volume, and so the wall position, differs.</p>
 
       <h3>How much ice may wait in the columns?</h3>
       <p>The solver's quality checks include a limit on column ice, because ice that waits there is invisible to the airflow. A first version limited it to 2&nbsp;% of all the ice. Both RG-15 runs failed that check early, at about 10&nbsp;% after 30&nbsp;s, and passed it later.</p>
@@ -231,104 +281,107 @@ if not np.any(attached) or not np.any(np.where(attached.any(axis=1),basal,0.)&gt
 
       <figure>
         <div class="frame"><img src="figures/glaze_ledger.png" alt="Per-shot glaze ledgers for RG-15 cases 3.1 and 3.2: solid ice, column ice, liquid and solid mesh size"></div>
-        <figcaption><b>Figure 3.</b> End-of-shot totals for the two returned RG-15 glaze runs, 3.1 and 3.2. <b>Left:</b> the ice the CFD sees grows almost linearly, to 182&nbsp;g/m for 3.1 after 1200&nbsp;s and 130&nbsp;g/m for 3.2 after 830&nbsp;s. Ice still in the columns stays below 1.5&nbsp;g/m. (Shot 6 of 3.2 stopped at 926&nbsp;s; see <a href="#failures">failures</a>.) <b>Centre:</b> the column-ice share starts near 10&nbsp;% and falls to 0.5-1&nbsp;% (log scale). The warmer case, 3.1, keeps ten times more liquid in its columns. <b>Right:</b> with re-meshing of the solid switched on, the heat-conduction mesh stays at 14,100-14,700 nodes; an older 3.2 run without it reached 63,606. In every completed shot shown, no interval had to be shortened. Data: <code>results_3N/shot_0N/ice/summary.json</code>.</figcaption>
+        <figcaption><b>Figure 4.</b> End-of-shot totals for the two returned RG-15 glaze runs, 3.1 and 3.2.</figcaption>
       </figure>
+      <p>Figure 4 follows both runs shot by shot. In the left panel, the ice the CFD sees grows almost linearly, while column ice stays below 1.5&nbsp;g/m. The centre panel shows why the share was a poor measure: it falls from about 10&nbsp;% to 1&nbsp;% or less with no change in method. The right panel shows that re-meshing the solid keeps the conduction mesh near 14,500 nodes; without it, the mesh grew fourfold. The 3.2 curves end early because shot 6 stopped (<a href="#failures">failures</a>).</p>
       <details class="history"><summary>Evidence: the history behind the promotion limits</summary>
-        <p>Promoting sub-micron ice made sliver triangles with a stiffness-to-capacity ratio near 10¹¹ that stalled the solver (GLAZE_ROBUSTNESS.md, R7). Promoting every few micrometres produced thousands of slivers with angles of 0.04° (R26). An all-or-nothing refusal once stopped promotion over the whole wall (R32, R34); the throttle scales the offending rows by 0.9 / excess for up to 12 rounds instead. The column-ice criterion is H6 of the RG-15 test plans; the 2&nbsp;% form was used up to package v8.1 (3.1 failed at 10.7&nbsp;%, 3.2 at 9.0&nbsp;%) and the 50&nbsp;µm form from v8.2 (PHYSICS_REVIEW.md, 2026-11-16). The controls are <code>min_promotion_thickness</code>, <code>promotion_trigger</code>, <code>promotion_cap</code> and the constant <code>MAX_PROMOTION_PASSES</code>.</p>
+        <p>Promoting sub-micron ice made sliver triangles with a stiffness-to-capacity ratio near 10¹¹ that stalled the solver (GLAZE_ROBUSTNESS.md, R7). Promoting every few micrometres produced thousands of slivers with angles of 0.04° (R26). An all-or-nothing refusal once stopped promotion over the whole wall (R32, R34); the throttle scales the offending rows by 0.9 / excess for up to 12 rounds instead. The column-ice criterion is H6 of the RG-15 test plans; the 2&nbsp;% form was used up to package v8.1 (3.1 failed at 10.7&nbsp;%, 3.2 at 9.0&nbsp;%) and the 50&nbsp;µm form from v8.2 (PHYSICS_REVIEW.md, 2026-11-16). The controls are <code>min_promotion_thickness</code>, <code>promotion_trigger</code>, <code>promotion_cap</code> and <code>promotion_passes</code> (default 4, packages from v8.5 use 12, because a fixed capacity let rows on shrinking panels fall behind until the wall folded: R44, invariant I13). The short-panel exemption is <code>growth_min_scale</code> (50&nbsp;µm in packages, R44). Refusals at a cusp, a lost outward direction or a swept-cell fold name their vertices, so the throttle holds back only the rows feeding them (R49, R51). Accretion density is the control <code>accretion_density</code> (<code>icing/accretion_density.py</code>, docs/DENSITY_MODEL.md): rime density from Macklin's parameter for each droplet bin, 917&nbsp;kg/m³ for ice frozen from liquid, and a frost correlation; it is in use only in the RG-15 3.3 density runs.</p>
+        <p>Figure 4 data: <code>runs/nibi/glz81_3N/package/results_3N/shot_0N/ice/summary.json</code>; script <code>_build/fig_glaze.py</code> (<code>fig_ledger</code>). The CFD-visible ice reaches 182&nbsp;g/m for 3.1 after 1200&nbsp;s and 130&nbsp;g/m for 3.2 after 830&nbsp;s. The solid mesh stays at 14,100-14,700 nodes; the older 3.2 run without solid re-meshing reached 63,606 nodes at 1200&nbsp;s (GLAZE_ISSUE_HISTORY.md, O10). Shot 6 of 3.2 stopped at 926&nbsp;s. The warmer case, 3.1, keeps about ten times more liquid in its columns (about 0.5&nbsp;g/m against 0.04-0.08&nbsp;g/m over the first four shots). The shot ledgers record no interval halvings in any completed shot. These v8.1 runs used 4 promotion passes, no merge-scale floor and no interval rescue.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="loop">The glaze shot loop <span class="level advanced">Advanced</span></h2>
-      <p>A glaze campaign uses the same shot structure as a rime campaign (<a href="campaign.html">Step 11</a>): solve the airflow, collect the droplets, grow ice, adapt the mesh, repeat. It replaces two of those stages, the ice stage and the mesh adaptation at the end of the shot. You select it with <code>"ice_model": "glaze"</code> in the campaign file. Before the first shot, the solver converts the clean starting state into a glaze state once and records the clean wall, which later steps use for roughness and for the corners where water leaves.</p>
+      <p>A glaze campaign uses the same shot structure as a rime campaign (<a href="campaign.html">Step 11</a>): solve the airflow, collect the droplets, grow ice, adapt the mesh, repeat. You select it with <code>"ice_model": "glaze"</code>, which replaces the ice stage and the shot-end mesh update. Before the first shot, the solver records the clean wall, which later steps use for roughness and for the corners where water leaves.</p>
 
       <figure>
         <div class="frame diagram-frame">
-        <svg class="diagram" viewBox="0 0 800 400" role="img" aria-label="Glaze shot loop: CFD, collection, ice intervals with sub-steps and geometry steps, solid maintenance, checkpoint, adaptation">
+        <svg class="diagram" viewBox="0 0 800 370" role="img" aria-label="Glaze shot loop: CFD and droplet collection, then 4 s ice intervals of thermal sub-steps, geometry steps, solid re-mesh and checks, then fluid mesh adaptation">
           <defs>
             <marker id="gl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
             <marker id="gl-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--warm)"/></marker>
           </defs>
-          <rect x="15" y="20" width="140" height="56" rx="8" class="d-box"/>
-          <text x="85" y="44" text-anchor="middle" class="d-text">warm start + CFD</text>
-          <text x="85" y="62" text-anchor="middle" class="d-muted">run_cfd (SU2)</text>
-          <rect x="15" y="100" width="140" height="56" rx="8" class="d-box"/>
-          <text x="85" y="124" text-anchor="middle" class="d-text">collection</text>
-          <text x="85" y="142" text-anchor="middle" class="d-muted">forcing.npz</text>
-          <line x1="85" y1="76" x2="85" y2="96" class="d-arrow" marker-end="url(#gl-a)"/>
-          <line x1="155" y1="128" x2="196" y2="128" class="d-arrow" marker-end="url(#gl-a)"/>
-          <rect x="200" y="15" width="430" height="300" rx="10" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 4"/>
-          <text x="215" y="36" class="d-text" font-weight="700">ice stage: run_glaze_ice, intervals of 4 s, fluid mesh held</text>
-          <rect x="215" y="50" width="195" height="150" rx="8" class="d-ok"/>
-          <text x="312" y="70" text-anchor="middle" class="d-text">glaze_interval</text>
-          <text x="225" y="92" class="d-muted">sub-steps of 0.25 s:</text>
-          <text x="225" y="110" class="d-muted">deposit → settle</text>
-          <text x="225" y="128" class="d-muted">runback (exposed cap)</text>
-          <text x="225" y="146" class="d-muted">coupled enthalpy solve</text>
-          <text x="225" y="164" class="d-muted">+ vapour → settle</text>
-          <text x="225" y="182" class="d-muted">consolidate cells</text>
-          <rect x="425" y="50" width="195" height="150" rx="8" class="d-accent"/>
-          <text x="522" y="70" text-anchor="middle" class="d-text">advance_coupled_geometry</text>
-          <text x="435" y="92" class="d-muted">1 melted-element removal</text>
-          <text x="435" y="110" class="d-muted">2 sublimation recession</text>
-          <text x="435" y="128" class="d-muted">3 front merging / sealing</text>
-          <text x="435" y="146" class="d-muted">4 basal promotion (≤ 4 passes)</text>
-          <text x="435" y="164" class="d-muted">5 ice shape (Delaunay)</text>
-          <text x="435" y="182" class="d-muted">mass + energy audit</text>
-          <line x1="410" y1="125" x2="421" y2="125" class="d-arrow" marker-end="url(#gl-a)"/>
-          <rect x="215" y="215" width="195" height="88" rx="8" class="d-box"/>
-          <text x="312" y="237" text-anchor="middle" class="d-text">_maintain_solid</text>
-          <text x="225" y="257" class="d-muted">Gmsh remesh every 500 new</text>
-          <text x="225" y="275" class="d-muted">solid nodes and at shot end</text>
-          <text x="225" y="293" class="d-muted">never ends a run</text>
-          <rect x="425" y="215" width="195" height="88" rx="8" class="d-box"/>
-          <text x="522" y="237" text-anchor="middle" class="d-text">gates + checkpoint</text>
-          <text x="435" y="257" class="d-muted">|mass| ≤ 1e-8 kg/m</text>
-          <text x="435" y="275" class="d-muted">|energy| ≤ 0.01 J/m</text>
-          <text x="435" y="293" class="d-muted">slot_0 / slot_1 + progress.json</text>
-          <line x1="522" y1="200" x2="410" y2="245" class="d-arrow" marker-end="url(#gl-a)"/>
-          <line x1="410" y1="260" x2="421" y2="260" class="d-arrow" marker-end="url(#gl-a)"/>
-          <path d="M425,290 C 300,330 230,330 216,200" stroke="var(--accent)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#gl-a)"/>
-          <text x="270" y="335" class="d-muted">next interval</text>
-          <rect x="650" y="50" width="140" height="80" rx="8" class="d-warm"/>
-          <text x="720" y="74" text-anchor="middle" class="d-text">ReducibleStep?</text>
-          <text x="660" y="94" class="d-muted">halve interval (≤ 6×),</text>
-          <text x="660" y="112" class="d-muted">regrow after 4 OK</text>
-          <line x1="630" y1="90" x2="646" y2="90" stroke="var(--warm)" stroke-width="2" marker-end="url(#gl-w)"/>
-          <rect x="650" y="145" width="140" height="80" rx="8" class="d-warm"/>
-          <text x="720" y="169" text-anchor="middle" class="d-text">fatal?</text>
-          <text x="660" y="189" class="d-muted">pickle inputs:</text>
-          <text x="660" y="207" class="d-muted">failure_interval_N.pkl</text>
-          <line x1="720" y1="130" x2="720" y2="141" stroke="var(--warm)" stroke-width="2" marker-end="url(#gl-w)"/>
-          <rect x="200" y="345" width="430" height="46" rx="8" class="d-box"/>
-          <text x="415" y="365" text-anchor="middle" class="d-text">run_glaze_adaptation: wall refinement + deform or remesh the fluid mesh</text>
-          <text x="415" y="382" text-anchor="middle" class="d-muted">onto the exact grown wall, then the next shot</text>
-          <line x1="630" y1="300" x2="560" y2="342" class="d-arrow" marker-end="url(#gl-a)"/>
+          <rect x="35" y="40" width="130" height="50" rx="8" class="d-box"/>
+          <text x="100" y="70" text-anchor="middle" class="d-text">CFD</text>
+          <rect x="35" y="130" width="130" height="50" rx="8" class="d-box"/>
+          <text x="100" y="160" text-anchor="middle" class="d-text">droplet collection</text>
+          <line x1="100" y1="90" x2="100" y2="126" class="d-arrow" marker-end="url(#gl-a)"/>
+          <line x1="165" y1="155" x2="196" y2="155" class="d-arrow" marker-end="url(#gl-a)"/>
+          <rect x="200" y="15" width="430" height="255" rx="10" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 4"/>
+          <text x="215" y="40" class="d-text" font-weight="700">ice stage, 4 s intervals</text>
+          <rect x="220" y="60" width="175" height="65" rx="8" class="d-ok"/>
+          <text x="307" y="97" text-anchor="middle" class="d-text">1  thermal sub-steps</text>
+          <rect x="435" y="60" width="175" height="65" rx="8" class="d-accent"/>
+          <text x="522" y="97" text-anchor="middle" class="d-text">2  geometry steps</text>
+          <rect x="435" y="185" width="175" height="65" rx="8" class="d-box"/>
+          <text x="522" y="222" text-anchor="middle" class="d-text">3  solid re-mesh</text>
+          <rect x="220" y="185" width="175" height="65" rx="8" class="d-box"/>
+          <text x="307" y="222" text-anchor="middle" class="d-text">4  checks, checkpoint</text>
+          <line x1="395" y1="92" x2="431" y2="92" class="d-arrow" marker-end="url(#gl-a)"/>
+          <line x1="522" y1="125" x2="522" y2="181" class="d-arrow" marker-end="url(#gl-a)"/>
+          <line x1="435" y1="217" x2="399" y2="217" class="d-arrow" marker-end="url(#gl-a)"/>
+          <line x1="307" y1="185" x2="307" y2="129" class="d-arrow" stroke-dasharray="5 4" marker-end="url(#gl-a)"/>
+          <rect x="655" y="40" width="130" height="50" rx="8" class="d-warm"/>
+          <text x="720" y="70" text-anchor="middle" class="d-text">halve, retry</text>
+          <rect x="655" y="115" width="130" height="50" rx="8" class="d-warm"/>
+          <text x="720" y="145" text-anchor="middle" class="d-text">rescue once</text>
+          <rect x="655" y="190" width="130" height="50" rx="8" class="d-warm"/>
+          <text x="720" y="220" text-anchor="middle" class="d-text">save, stop</text>
+          <line x1="630" y1="65" x2="651" y2="65" stroke="var(--warm)" stroke-width="2" marker-end="url(#gl-w)"/>
+          <line x1="630" y1="140" x2="651" y2="140" stroke="var(--warm)" stroke-width="2" marker-end="url(#gl-w)"/>
+          <line x1="720" y1="165" x2="720" y2="186" stroke="var(--warm)" stroke-width="2" marker-end="url(#gl-w)"/>
+          <rect x="200" y="300" width="430" height="50" rx="8" class="d-box"/>
+          <text x="415" y="330" text-anchor="middle" class="d-text">fluid mesh adaptation</text>
+          <line x1="415" y1="270" x2="415" y2="296" class="d-arrow" marker-end="url(#gl-a)"/>
+          <path d="M200,325 H15 V65 H31" class="d-arrow" stroke-dasharray="5 4" marker-end="url(#gl-a)"/>
+          <text x="25" y="315" class="d-muted">next shot</text>
         </svg>
         </div>
-        <figcaption><b>Figure 4.</b> One glaze shot. The airflow and droplet loads stay fixed for the whole ice stage. Each 4&nbsp;s interval runs the thermal sub-steps, then the geometry steps, then optional re-meshing of the solid, then the conservation checks and a checkpoint. A failed interval is retried at half the length, up to six times. Settings shown are those of the RG-15 runs (<code>campaign_32.json</code>).</figcaption>
+        <figcaption><b>Figure 5.</b> One glaze shot, with the airflow and droplet loads held fixed through the ice stage.</figcaption>
       </figure>
 
+      <p>Figure 5 shows one glaze shot. Each 4&nbsp;s interval runs four stages in order: the thermal sub-steps described above (1), the geometry steps (2), an optional re-mesh of the solid (3), and the conservation checks and a checkpoint (4). The geometry steps also run in a fixed order:</p>
+      <ol>
+        <li>Release fully melted elements (<a href="#melting">below</a>).</li>
+        <li>Move the wall inward where sublimation has thinned dry ice.</li>
+        <li>Merge fronts that meet, and seal crevices.</li>
+        <li>Promote basal ice, in capped passes.</li>
+        <li>Reshape the ice triangles where they have become poor.</li>
+      </ol>
+      <p>A fill can be refused because it would make a badly shaped triangle. If column ice then piles up beside it, the solver retries the geometry step on a re-meshed ice interior. It keeps the retry only if the fill succeeds and the lag drops.</p>
+      <p>In the RG-15 runs, the solid is re-meshed after every 500 new solid nodes and at the end of each shot. A re-mesh that cannot be verified keeps the old mesh, so it never ends a run.</p>
       <p>The ice stage is a loop over intervals. Its error handling sorts failures into three kinds, each with its own remedy:</p>
       <ul>
         <li><strong>Out of job time.</strong> Not a model failure. The solver stops cleanly, and the next job resumes from the last checkpoint.</li>
         <li><strong>A failure that a shorter step can fix.</strong> The solver halves the interval and tries again, down to 1/64 of 4&nbsp;s. After four good intervals it lengthens the step again.</li>
-        <li><strong>Anything else.</strong> The solver saves the exact inputs of the failing interval to a file, then stops. You can replay that file later (<a href="#failures">below</a>).</li>
+        <li><strong>Anything else.</strong> The solver saves the exact inputs of the failing interval to a file. If the rescue option is on, as in the current RG-15 packages, it retries the interval once at full length from a re-meshed ice interior. Otherwise, or if the retry fails too, it stops. You can replay the saved file later (<a href="#failures">below</a>).</li>
       </ul>
 <pre><code class="language-python">while True:
+    trigger = 0. if ticks + take &gt;= duration_ticks else controls['promotion_trigger']
     try:
         evolved, event = glaze_interval(history, surface, ..., duration=take / ticks_per_second, ...)
-        new_surface, new_history, growth = advance_coupled_geometry(
-            evolved, surface, ...,
+        geometry = dict(...,
             # The last interval of a shot promotes whatever is ready, so the
             # CFD wall of the next shot lags by less than min_promotion_thickness.
-            promotion_trigger=0. if ticks + take &gt;= duration_ticks else controls['promotion_trigger'], ...)
+            promotion_trigger=trigger, ...)
+        new_surface, new_history, growth = _advance_glaze_front(
+            evolved, surface, geometry, controls, ledger, dest, seq + 1)
         break
     except WalltimeExhausted:
-        raise   # out of job time, not a model failure: the next job resumes here
+        raise   # out of job time, not a model failure: no failure capture, the next job resumes here
     except Exception as error:
         if not isinstance(error, ReducibleStep) or take &lt;= floor:
-            _capture_failure(dest / f'failure_interval_{seq + 1:05d}.pkl', error, history=history, ...)
-            raise
+            name = 'rescued' if controls['interval_rescue'] and not rescued else 'failure'
+            _capture_failure(dest / f'{name}_interval_{seq + 1:05d}.pkl', error, history=history, ...)
+            if name == 'failure':
+                raise
+            # Interval rescue: the same interval, once, from a re-triangulated ice interior
+            rescued = True
+            repaired = _maintain_solid(history, surface, controls, trial, dest, seq + 1, False,
+                                       stalled=True, prefix='interval_rescue')
+            if repaired is history:
+                raise
+            history, take = repaired, full_take
+            continue
         take = max(floor, take // 2)
         ...
 new_history = _maintain_solid(new_history, new_surface, controls, ledger, dest, seq + 1,
@@ -342,9 +395,12 @@ if abs(residual) &gt; p.mass_gate or abs(energy) &gt; p.energy_gate:
     raise ValueError(f'Cumulative glaze conservation gate failed: mass {residual}, energy {energy}')
 </code></pre>
       <div class="code-src">icing/glaze_campaign.py, run_glaze_ice() (simplified)</div>
-      <p>After each interval the solver checks that nothing has been lost. The water now present must equal the water at the start, plus the droplets that arrived, minus what left as vapour, as runoff, or as film too thin to track. That last item, films thinner than a picometre, is removed and recorded rather than spread elsewhere. The heat content gets the same check. The run stops if either balance is off by more than \( 10^{-8} \)&nbsp;kg/m or 0.01&nbsp;J/m.</p>
+      <p>After each interval the solver checks that nothing has been lost. The water present must equal the water at the start, plus the droplets that arrived, minus what left as vapour, as runoff, or as film thinner than a picometre. The heat content gets the same check. The run stops if either balance is off by more than \( 10^{-8} \)&nbsp;kg/m or 0.01&nbsp;J/m.</p>
       <p>Each interval then saves its state, alternating between two slots, and writes a small progress file with a checksum of that state. An interrupted job therefore always resumes from a complete, verified state.</p>
-      <p>At the end of the shot, the solver can split wall panels that have stretched, moving the column and solid contents with them without loss. It then deforms or rebuilds the fluid mesh around the grown wall (<a href="mesh.html">Step 9</a>). If wall vertices were removed during the shot, for example when two ice fronts merged, the old mesh cannot simply be deformed and is rebuilt.</p>
+      <p>At the end of the shot, the solver can split stretched wall panels, moving their contents without loss. It then deforms or rebuilds the fluid mesh around the grown wall (<a href="mesh.html">Step 9</a>); a wall that lost vertices during the shot always gets a new mesh. If no valid mesh can be built, the solver runs its merge operations on the wall near the failure and tries again, up to three times, with a coarser merge scale each time.</p>
+      <details class="history"><summary>Background: where the stages of Figure 5 live</summary>
+        <p>The settings shown are those of the RG-15 packages from v8.5. The geometry-step retry is the front recovery of <code>_advance_glaze_front</code> (R43), also triggered by <code>lag_recovery_thickness</code> = 50&nbsp;µm (R44). The interval rescue is the control <code>interval_rescue</code> (R45; capture <code>rescued_interval_N.pkl</code>). The shot-end wall rescue is <code>_fluid_mesh_with_rescue</code> / <code>_rescue_shot_wall</code>, with the merge floor widened 1, 2 and 4 times (<code>RESCUE_FLOOR_FACTORS</code>); it acts on the unrefined wall, always uses shallow-notch removal, and records whether it reached the failure site (R45, R48; invariant I14). The ice stage is <code>run_glaze_ice</code>; stage 1 is <code>glaze_interval</code>, stage 2 <code>_advance_glaze_front</code> → <code>advance_coupled_geometry</code> (order: <code>remap_automatic_melt</code>, <code>recede_sublimated_ice</code>, <code>merge_converging_front</code>, <code>promote_basal_column_ice</code>, <code>restore_ice_shape</code>), stage 3 <code>_maintain_solid</code> with <code>solid_remesh.min_new_nodes</code> = 500, and stage 4 the cumulative mass and energy gates followed by the alternating checkpoint slots <code>slot_0</code> / <code>slot_1</code> and <code>progress.json</code>. A <code>ReducibleStep</code> error halves the interval; any other error writes <code>failure_interval_N.pkl</code>. The adaptation is <code>run_glaze_adaptation</code>.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="melting">Melting and recession <span class="level advanced">Advanced</span></h2>
@@ -354,56 +410,134 @@ if abs(residual) &gt; p.mass_gate or abs(energy) &gt; p.energy_gate:
         <li><strong>Rebuild the wall.</strong> Each old wall vertex is traced inward to the new exposed boundary. Shapes that would need new corners are rejected rather than smoothed.</li>
         <li><strong>Return the water to the columns.</strong> The released water and its heat go into the columns of the new wall rows, with mass and energy checks.</li>
       </ol>
+      <figure>
+        <div class="frame diagram-frame">
+        <svg class="diagram" viewBox="40 20 720 260" role="img" aria-label="Three surface triangles: one fully liquid with an edge on the air is released; one fully liquid touching the air at a point and one partly melted are kept">
+          <rect x="60" y="100" width="680" height="140" fill="var(--accent-soft)"/>
+          <line x1="60" y1="100" x2="740" y2="100" stroke="var(--text)" stroke-width="2.5"/>
+          <text x="70" y="60" class="d-text">air</text>
+          <text x="70" y="225" class="d-muted">ice</text>
+          <circle cx="560" cy="45" r="6" fill="var(--ok)"/>
+          <text x="572" y="50" class="d-muted">liquid corner</text>
+          <circle cx="560" cy="70" r="6" fill="var(--accent)"/>
+          <text x="572" y="75" class="d-muted">ice corner</text>
+          <polygon points="140,100 260,100 200,190" class="d-ok"/>
+          <polygon points="400,100 340,200 460,200" class="d-ok"/>
+          <polygon points="560,100 680,100 620,190" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+          <g fill="var(--ok)">
+            <circle cx="140" cy="100" r="6"/><circle cx="260" cy="100" r="6"/><circle cx="200" cy="190" r="6"/>
+            <circle cx="400" cy="100" r="6"/><circle cx="340" cy="200" r="6"/><circle cx="460" cy="200" r="6"/>
+            <circle cx="560" cy="100" r="6"/><circle cx="680" cy="100" r="6"/>
+          </g>
+          <circle cx="620" cy="190" r="6" fill="var(--accent)"/>
+          <text x="200" y="265" text-anchor="middle" class="d-text">1  released</text>
+          <text x="400" y="265" text-anchor="middle" class="d-text">2  kept</text>
+          <text x="620" y="265" text-anchor="middle" class="d-text">3  kept</text>
+        </svg>
+        </div>
+        <figcaption><b>Figure 6.</b> Which melted surface triangles release their water.</figcaption>
+      </figure>
+      <p>Figure 6 shows the rule on three surface triangles. Triangle 1 is released: all three corners are liquid and a whole edge faces the air. Triangle 2 is fully liquid but meets the air at one corner only, so it is kept. Triangle 3 is kept because one corner is still ice. A liquid triangle behind a released one goes too, since their shared edge now faces the air.</p>
       <p>This is <strong>whole-element release</strong>: a half-melted triangle keeps its water until it is fully liquid. A method that cuts a triangle along a straight melt interface exists as a separate component but is not connected yet. It would mostly matter for melting histories; during glaze accretion the air stays below freezing.</p>
-      <p>One more kind of recession is active in the RG-15 glaze runs: <strong>sublimation recession</strong>. On dry rows, sublimation thins the ice next to the surface in place, lowering its density and its conductivity with it, down to a floor of 100&nbsp;kg/m³. At each geometry step, the missing density turns into inward motion of the wall. In case 3.1 after 1198&nbsp;s, 83 ice elements are below the full density of 880&nbsp;kg/m³. The lowest sit exactly at the floor, all on the aft part of the wing, far from the growing ice horns.</p>
+      <p>The RG-15 runs also use <strong>sublimation recession</strong>. On dry rows, sublimation thins the ice next to the surface in place, lowering its density and conductivity, down to a floor of 100&nbsp;kg/m³. At each geometry step, the missing density turns into inward motion of the wall.</p>
       <details class="history"><summary>Background: an earlier family of melting operators</summary>
-        <p>While the melting design was being worked out, the code gained a separate set of melting operators for the cold rime state (see MELTING_INTEGRATION.md). One turns a known heat per panel into inward wall motion whose sensible and latent energy matches it (<code>heat_recession.solve_heat_recession</code>). One couples that to conduction in the remaining ice (<code>thermal_recession.advance_thermal_recession</code>). One splits runback and melting over a shared time step, for the wet, all-melting case only (<code>melting_step.advance_melting_step</code>). These are tested building blocks; the glaze campaign uses the route described above (<code>melt_surface.remap_automatic_melt</code>). The straight-interface cut is <code>phase_cut.reconstruct_triangle_phase</code> (PARTIAL_PHASE_INTERFACE.md).</p>
+        <p>While the melting design was being worked out, the code gained a separate set of melting operators for the cold rime state (see MELTING_INTEGRATION.md). One turns a known heat per panel into inward wall motion whose sensible and latent energy matches it (<code>heat_recession.solve_heat_recession</code>). One couples that to conduction in the remaining ice (<code>thermal_recession.advance_thermal_recession</code>). One splits runback and melting over a shared time step, for the wet, all-melting case only (<code>melting_step.advance_melting_step</code>). These are tested building blocks; the glaze campaign uses the route described above (<code>melt_surface.remap_automatic_melt</code>). The straight-interface cut is <code>phase_cut.reconstruct_triangle_phase</code> (PARTIAL_PHASE_INTERFACE.md). Release is <code>melted_geometry.remove_exposed_melt</code>, which floods through full shared edges from the air. Sublimation recession is the control <code>sublimation_recession</code>; in case 3.1 after 1198&nbsp;s, 83 ice elements were below full density, the lowest at the 100&nbsp;kg/m³ floor, all on the aft part of the wing.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="crevice">Fronts that meet: merging and sealing <span class="level advanced">Advanced</span></h2>
-      <p>Every wall vertex moves along its own normal. Where the ice surface is concave, neighbouring vertices move towards each other, and if nothing stops them, the wall folds over itself. The solver follows the rule of front propagation: parts of the front that are overtaken disappear. A concave pocket too small to resolve is filled with ice that is already waiting in the columns of its own rows. The fill is meshed on the existing wall nodes, and the nodes inside the pocket leave the wall. Mass and heat are conserved exactly: the fill takes the same fraction of each basal cell, at that cell's own heat content per kilogram.</p>
-      <p>A harder case arises when two ice lobes grow towards each other. Then fronts that are <em>not</em> neighbours along the wall meet, closing a crevice with a cavity behind it. Figure 5 shows a real example.</p>
+      <p>Every wall vertex moves along its own normal. Where the ice surface is concave, neighbouring vertices move towards each other, and if nothing stops them, the wall folds over itself. The solver follows the rule of front propagation: parts of the front that are overtaken disappear. A concave pocket too small to resolve is filled with ice that is already waiting in the columns of its own rows. The fill is meshed on the existing wall nodes, and the nodes inside the pocket leave the wall. Mass and heat are conserved exactly.</p>
+      <p>What counts as "too small" is judged against the local target mesh spacing. That spacing shrinks as a notch sharpens, so a sharpening notch could always look resolved. The solver therefore floors it at a fixed length, 50&nbsp;µm in the current RG-15 packages: a tenth of the roughness height the CFD already assumes. The table lists what the solver does with each kind of converging front.</p>
+      <div class="table-wrap"><table>
+        <tr><th>Situation</th><th>What the solver does</th></tr>
+        <tr><td>Small concave pocket, enough ice waiting in its rows</td><td>Fills it with that ice</td></tr>
+        <tr><td>Small pocket, too little waiting ice</td><td>Fills it with porous ice pooled from the ice along its wall, at no less than 0.75 of the solid density (0.5 if the pocket is closing)</td></tr>
+        <tr><td>Notch turning sharper than 135°, or a valley whose vertices turn that much together</td><td>Treats it as a closing slot and fills it up to the sealing size</td></tr>
+        <tr><td>Closing slot that ends as a two-panel hairpin or a three-panel slit</td><td>Fills it and takes the bottom vertex or vertices out of the ice, re-meshing the ring around them</td></tr>
+        <tr><td>Near-straight shallow notch on short panels</td><td>The same vertex removal; always in the shot-end rescue, optional in the ice stage</td></tr>
+        <tr><td>Fronts that are not neighbours along the wall touch</td><td>Seals the crevice (below)</td></tr>
+      </table></div>
+      <p>The crevice is the hardest case. It arises when two ice lobes grow towards each other and close a mouth with a cavity behind it. Figure 7 shows a real example.</p>
 
       <figure>
         <div class="frame"><img src="figures/glaze_crevice.png" alt="Closed crevice between two ice lobes of RG-15 case 3.1 at 1198 s, with waiting column ice per wall row"></div>
-        <figcaption><b>Figure 5.</b> A closing crevice on the upper horn of RG-15 glaze case 3.1, after 1198&nbsp;s. Dots are wall rows, coloured by the ice waiting in their columns. <b>1:</b> the mouth of the crevice. Here one wall vertex is 1.6&nbsp;nm from a panel on the other side, and the stretch of wall between them, 16 panels long, encloses a cavity of 0.042&nbsp;mm². <b>2:</b> rows beside the mouth hold up to 410&nbsp;µm of ice that could not be promoted. This is the kind of local lag the column-ice check now limits. <b>3:</b> close-up of the mouth; the white sliver is the remaining gap of air. No fluid mesh could be built around this wall, and the run failed in its last mesh adaptation. Data: <code>runs/nibi/glz81_31/.../shot_07/ice/slot_0</code>.</figcaption>
+        <figcaption><b>Figure 7.</b> A closing crevice on the upper horn of RG-15 glaze case 3.1, after 1198&nbsp;s.</figcaption>
       </figure>
+      <p>In Figure 7, the dots are wall rows, coloured by the ice waiting in their columns. At the mouth (1), one wall vertex is 1.6&nbsp;nm from a panel on the other side, and the 16 panels between them enclose a cavity of 0.042&nbsp;mm². The rows beside the mouth (2) hold up to 410&nbsp;µm of ice that could not be promoted. The close-up (3) shows the last gap of air as a white sliver. No fluid mesh could be built around this wall, and the run failed in its last mesh adaptation.</p>
 
-      <p>The solver now closes such a crevice by <strong>sealing</strong> it. When a wall vertex comes within a tenth of the local target mesh spacing of a panel that is not its neighbour, the solver closes the crevice with the shortest clean chord across its mouth. The wall inside the crevice leaves the wall, as long as the cavity is no larger than 16 times the target spacing squared.</p>
+      <p>The solver closes such a crevice by <strong>sealing</strong> it. When a wall vertex comes within a tenth of the local target mesh spacing of a panel that is not its neighbour, the solver closes the crevice with the shortest clean chord across its mouth. The wall inside the crevice leaves the wall, as long as the cavity is no larger than 16 times the target spacing squared.</p>
       <p>Sealing creates no mass. Instead, the ice around the cavity gives up some of its water to fill it. Each surrounding element gives the same fraction</p>
       $$ f = \frac{A_{cav}}{A_{cav} + A_{ice}}, $$
       <p>where \( A_{cav} \) is the cavity area and \( A_{ice} \) the area of the surrounding ice. The water moves at its own heat content per kilogram. The whole region ends up as <em>porous ice</em> of one lower density, with its conductivity lowered in proportion. Its density may not fall below half that of solid ice.</p>
+      <figure>
+        <div class="frame diagram-frame">
+        <svg class="diagram" viewBox="20 10 760 240" role="img" aria-label="Sealing a crevice: two ice lobes nearly touch at the mouth, a chord closes it, and the cavity becomes porous ice">
+          <defs>
+            <pattern id="gl-por" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="var(--warm-soft)"/><circle cx="4" cy="4" r="1.6" fill="var(--warm)"/></pattern>
+            <path id="gl-ice" d="M60,230 L60,130 Q80,70 150,58 Q200,55 200,85 Q176,110 186,150 Q205,178 230,160 Q252,135 214,85 Q216,52 270,55 Q330,62 340,130 L340,230 Z"/>
+          </defs>
+          <text x="200" y="30" text-anchor="middle" class="d-text" font-weight="700">before</text>
+          <use href="#gl-ice" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+          <text x="80" y="215" class="d-muted">ice</text>
+          <text x="40" y="45" class="d-muted">air</text>
+          <circle cx="207" cy="85" r="9" fill="none" stroke="var(--warm)" stroke-width="2"/>
+          <line x1="216" y1="80" x2="255" y2="40" class="d-line"/>
+          <text x="260" y="40" class="d-text">1  contact</text>
+          <g transform="translate(400,0)">
+            <text x="200" y="30" text-anchor="middle" class="d-text" font-weight="700">after</text>
+            <use href="#gl-ice" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+            <path d="M200,85 Q176,110 186,150 Q205,178 230,160 Q252,135 214,85 Z" fill="url(#gl-por)" stroke="var(--warm)" stroke-width="1.2"/>
+            <line x1="198" y1="85" x2="216" y2="85" stroke="var(--warm)" stroke-width="3"/>
+            <line x1="216" y1="82" x2="255" y2="40" class="d-line"/>
+            <text x="260" y="40" class="d-text">2  chord</text>
+            <line x1="196" y1="125" x2="128" y2="44" class="d-line"/>
+            <text x="123" y="44" text-anchor="end" class="d-text">3  porous fill</text>
+          </g>
+        </svg>
+        </div>
+        <figcaption><b>Figure 8.</b> Sealing a crevice: contact at the mouth, a closing chord, and a porous fill.</figcaption>
+      </figure>
+      <p>Figure 8 sketches the three steps. The fronts come within the contact distance at the mouth (1). The solver closes the mouth with a chord (2). The cavity behind it becomes part of a porous fill (3), which takes its water from the ice around it.</p>
       <div class="callout limits"><div class="callout-title">What sealing gets wrong</div>
-        <p>Sealing averages a void that is too small to resolve; it does not model what is inside it. Trapped air conducts heat about a hundred times worse than ice (0.024&nbsp;W/(m&nbsp;K)), so the real cavity would insulate more than the porous ice that replaces it. Trapped water would hold latent heat at 0&nbsp;°C. In the 3.1 state, the porous region has a void fraction of 14&nbsp;% over about 0.26&nbsp;mm². None of the thresholds is calibrated, and no measured tunnel outline resolves features of 0.2&nbsp;mm, so no experiment can yet tell a sealed crevice from an open one.</p></div>
-      <p>Two more corrections keep the ice mesh healthy. After every fill and re-mesh, the solver flips edges and removes interior vertices, without moving mass, until the ice triangles are well shaped (locally Delaunay). And at a sharp convex corner, a limit of 60° on the corner angle stops the corner from advancing more than about 1.155 times the layer thickness per promoted layer. Growth then fans out around the corner, as growth normal to the surface should, instead of forming a mitred spike (<a href="growth.html">Step 8</a>).</p>
+        <p>Sealing and porous fills average a void too small to resolve; they do not model what is inside it. Trapped air conducts heat about a hundred times worse than ice, so the real cavity would insulate more than the porous ice that replaces it. None of the thresholds is calibrated, and no measured tunnel outline resolves features of 0.2&nbsp;mm.</p></div>
+      <p>Two more corrections keep the ice mesh healthy. After every fill and re-mesh, the solver flips edges and removes interior vertices, without moving mass, until the ice triangles are well shaped. And an optional limit of 60° on convex corners stops a corner from running ahead of its layer, so growth fans out around it instead of forming a mitred spike (<a href="growth.html">Step 8</a>).</p>
       <details class="history"><summary>Evidence: where these rules came from</summary>
-        <p>The crevice in Figure 5 ended a 26-hour cluster run in its final step (GLAZE_ROBUSTNESS.md, R40; the R40 entry reports 1.4&nbsp;nm, 16 panels and 0.04&nbsp;mm² at 1200&nbsp;s). Sealing was the closure chosen afterwards (PHYSICS_REVIEW.md, 2026-11-16). Its thresholds are the controls <code>contact_ratio</code> (0.1) and <code>min_seal_density_ratio</code> (0.5) of <code>front_merging.merge_converging_front</code>. The mesh clean-up is <code>ice_mesh_quality.restore_ice_shape</code> (control <code>ice_shape</code>; O20, R39). The corner limit is <code>corner_angle_deg</code> = 60, introduced in package v8.3 (R42). Later packages extended the merge rules further (R49-R52); see GLAZE_ROBUSTNESS.md for those entries.</p>
+        <p>Figure 7 data: <code>runs/nibi/glz81_31/package/results_31/shot_07/ice/slot_0</code>; script <code>_build/fig_glaze.py</code> (<code>fig_crevice</code>); a v8.1 run, with no merge-scale floor. The crevice in Figure 7 ended a 26-hour cluster run in its final step (GLAZE_ROBUSTNESS.md, R40; the R40 entry reports 1.4&nbsp;nm, 16 panels and 0.04&nbsp;mm² at 1200&nbsp;s). Sealing was the closure chosen afterwards (PHYSICS_REVIEW.md, 2026-11-16). Its thresholds are the controls <code>contact_ratio</code> (0.1) and <code>min_seal_density_ratio</code> (0.5) of <code>front_merging.merge_converging_front</code>. The mesh clean-up is <code>ice_mesh_quality.restore_ice_shape</code> (control <code>ice_shape</code>; O20, R39). The corner limit is <code>corner_angle_deg</code> = 60, introduced in package v8.3 (R42). In the sealed 3.1 state the porous region has a void fraction of 14&nbsp;% over about 0.26&nbsp;mm²; trapped air conducts 0.024&nbsp;W/(m&nbsp;K).</p>
+        <p>The merge table, in <code>front_merging.FrontMerging</code> and GLAZE_ROBUSTNESS.md: scale floor <code>min_target</code> = 50&nbsp;µm, porous pocket fills <code>min_fill_density_ratio</code> = 0.75 and closing slots <code>sharp_notch_deg</code> = 135 (all R44, after a notch whose own curvature kept lowering its limit ended run glz83_32, R43); shallow-notch removal <code>shallow_notch_removal</code> (R48, off in the RG-15 ice stage); hairpins at up to 170° (<code>SEAL_MAX_ANGLE_DEG</code>, R49); closing valleys over several vertices and slits (R51); closing pockets filled down to the seal bound 0.5, after a dead-air slot stopped a CFD run (R52). Sound ice only (at least half of 917&nbsp;kg/m³) gives water to a porous fill (R46).</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="controls">Glaze controls <span class="level advanced">Advanced</span></h2>
-      <p>All glaze settings sit in a <code>"glaze"</code> object in the campaign file. The solver merges that object over its defaults and rejects any unknown key or out-of-range value, so a typo cannot quietly fall back to a default. The defaults reproduce earlier behaviour. The RG-15 runs switch several options on, as the table shows.</p>
+      <p>All glaze settings sit in a <code>"glaze"</code> object in the campaign file. The solver merges that object over its defaults and rejects any unknown key or out-of-range value, so a typo cannot quietly fall back to a default. The defaults reproduce earlier behaviour. The RG-15 run packages switch several options on, as the table shows.</p>
       <div class="table-wrap"><table>
-        <tr><th>Control</th><th>Default</th><th>RG-15 v8.1 (campaign_32.json)</th><th>Meaning</th></tr>
+        <tr><th>Control</th><th>Default</th><th>RG-15 packages from v8.5</th><th>Meaning</th></tr>
         <tr><td><code>ice_conductivity</code> / <code>liquid_conductivity</code></td><td>2.2 / 0.6</td><td>2.2 / 0.56</td><td>W/(m K) for solid ice and column water</td></tr>
         <tr><td><code>depth_cells</code>, <code>max_cells</code></td><td>4, 256</td><td>4, 256</td><td>cells per same-phase run; hard budget</td></tr>
         <tr><td><code>thermal_substep</code></td><td>0.25 s</td><td>0.25 s</td><td>sub-step for deposit, runback and freezing</td></tr>
         <tr><td><code>min_promotion_thickness</code></td><td>5 µm</td><td>5 µm</td><td>basal ice below this waits in the column</td></tr>
         <tr><td><code>promotion_trigger</code>, <code>promotion_cap</code></td><td>0.4, 0.5</td><td>0.4, 0.5</td><td>fractions of the largest layer a panel can take per step</td></tr>
+        <tr><td><code>promotion_passes</code></td><td>4</td><td>12</td><td>capped promotion passes per interval</td></tr>
+        <tr><td><code>growth_min_scale</code></td><td>null</td><td>50 µm</td><td>shorter panels do not set the growth step limit</td></tr>
         <tr><td><code>max_interval_halvings</code></td><td>6</td><td>6</td><td>shortest interval = 4 s / 64</td></tr>
         <tr><td><code>outlet_panels</code></td><td>[]</td><td>"sharp_corners"</td><td>runoff leaves at the clean wall's sharp corners</td></tr>
         <tr><td><code>film_ice_settling</code></td><td>true</td><td>true</td><td>ice forms at the bottom of the film</td></tr>
         <tr><td><code>solid_remesh</code></td><td>null</td><td>{"min_new_nodes": 500}</td><td>re-mesh the promoted ice with Gmsh (<a href="solid.html#remesh">Step 7</a>)</td></tr>
-        <tr><td><code>sublimation_recession</code>, <code>wall_refinement</code></td><td>false</td><td>true, true</td><td>sublimation on dry rows moves the wall; split stretched panels at shot end</td></tr>
+        <tr><td><code>sublimation_recession</code>, <code>wall_refinement</code></td><td>false, false</td><td>true, true</td><td>sublimation on dry rows moves the wall; split stretched panels at shot end</td></tr>
         <tr><td><code>film_air_coupling</code>, <code>film_inertial_limit</code>, <code>film_forcing_length</code></td><td>null, false, null</td><td>{}, true, "design"</td><td>film and air closures of <a href="film.html">Step 6</a></td></tr>
-        <tr><td><code>front_merging</code></td><td>null</td><td>{}</td><td>pocket fills (and, in later code, sealing)</td></tr>
-        <tr><td><code>ice_shape</code>, <code>corner_angle_deg</code></td><td>true, null</td><td>(code default), not present</td><td>well-shaped ice triangles; convex-corner limit (60 from v8.3)</td></tr>
+        <tr><td><code>front_merging</code></td><td>null</td><td>{"min_target": 5e-5, "min_fill_density_ratio": 0.75, "sharp_notch_deg": 135}</td><td>pocket fills, closing slots and sealing (<a href="#crevice">above</a>)</td></tr>
+        <tr><td><code>ice_shape</code>, <code>corner_angle_deg</code></td><td>true, null</td><td>true, 60</td><td>well-shaped ice triangles; convex-corner limit</td></tr>
+        <tr><td><code>lag_recovery_thickness</code></td><td>null</td><td>50 µm</td><td>column ice beside a refused fill that triggers a re-meshed retry</td></tr>
+        <tr><td><code>interval_rescue</code></td><td>false</td><td>true</td><td>retry a run-ending interval once from a re-meshed ice interior</td></tr>
+        <tr><td><code>vapor_deposition</code></td><td>true</td><td>true</td><td>frost and dew gains at the wall</td></tr>
+        <tr><td><code>accretion_density</code></td><td>null</td><td>null (pathway model in the 3.3 density runs)</td><td>ice density by formation pathway; null means 917 kg/m³</td></tr>
       </table></div>
+      <details class="history"><summary>Evidence: the packages behind the RG-15 column</summary>
+        <p>The column is the <code>glaze</code> block of <code>Validation/Packages/rg15_glaze_ipw2_v85_20261118/campaign_32.json</code> (cases 3.1 and 3.2) and of <code>rg15_rime_glaze_nibi_20261128/campaign_ice917.json</code> (case 3.3); the 3.3 density arm differs only in <code>accretion_density</code>. Earlier packages (v8.1) used the defaults for every control from <code>promotion_passes</code> down, an empty <code>front_merging</code> object, and no corner limit.</p>
+      </details>
 
       <!-- ============================================================ -->
       <h2 id="failures">When an interval fails: capture and replay <span class="level advanced">Advanced</span></h2>
-      <p>A glaze shot can run for many hours on the cluster. So far, every failed run has stopped on a numerical or geometric defect, never on a broken mass or energy balance. Finding such a defect from a cluster result is only practical because the solver saves the failing interval. It writes exactly what the interval was given, the state, the wall, the loads and the settings, into one file. A replay function then runs that interval again with the current code:</p>
+      <p>A glaze shot can run for many hours on the cluster. So far, every failed run has stopped on a numerical or geometric defect, never on a broken mass or energy balance. To find such a defect, the solver saves exactly what the failing interval was given, the state, the wall, the loads and the settings, in one file. A replay function then runs that interval again with the current code:</p>
 <pre><code class="language-python">def replay_captured_interval(path):
     """Re-run a captured failing interval with the current code; returns (history, surface, event, growth)."""
     with open(path, 'rb') as stream:
@@ -414,7 +548,10 @@ if abs(residual) &gt; p.mass_gate or abs(energy) &gt; p.energy_gate:
     # Captures written before a control existed replay with that control's default.
     evolved, event = glaze_interval(history, surface, **inputs,
                                     **{k: controls.get(k, GLAZE_DEFAULTS[k]) for k in keys})
-    new_surface, new_history, growth = advance_coupled_geometry(evolved, surface, ...)
+    geometry = dict(..., max_promotion_passes=controls.get('promotion_passes', GLAZE_DEFAULTS['promotion_passes']))
+    with TemporaryDirectory() as directory:
+        new_surface, new_history, growth = _advance_glaze_front(
+            evolved, surface, geometry, controls, {}, Path(directory), 1)
     return new_history, new_surface, event, growth
 </code></pre>
       <div class="code-src">icing/glaze_campaign.py, replay_captured_interval() (simplified)</div>
@@ -424,12 +561,12 @@ python tools/replay_glaze_interval.py --capture RESULTS/shot_KK/ice/failure_inte
 python tools/replay_glaze_interval.py PACKAGE RESULTS KEY SHOT OUT
 </code></pre>
       <div class="code-src">tools/replay_glaze_interval.py, module docstring (the capital letters are placeholders)</div>
-      <p>The first form replays one captured interval. The second resumes a whole returned shot from its last checkpoint, then runs the shot-end wall refinement and fluid re-mesh on the wall it produced. That last part matters: replays that stopped at the end of the ice stage never tested the re-mesh around a crevice, which is exactly where the run in Figure 5 failed.</p>
-      <p>The returned 3.2 run contains a real example, <code>shot_06/ice/failure_interval_00025.pkl</code>. Shot 6 stopped at 926&nbsp;s when the energy check of the heat solve failed, after six halvings of the interval. The cause was a fill element whose three nodes lay almost on a line. Its area was 3×10⁻²⁴&nbsp;m², which made its conductance absurdly large, around 10¹⁵&nbsp;W/(m&nbsp;K). The current solid solver refuses such an element as soon as it is built (<a href="solid.html#fem">Step 7</a>), and the merge code no longer creates one. The energy check was right to stop the run: it was the one check that still caught the problem.</p>
+      <p>The first form replays one captured interval. The second resumes a whole returned shot from its last checkpoint, then runs the shot-end wall refinement and fluid re-mesh on the result. That last part matters: the run in Figure 7 failed exactly there.</p>
+      <p>The returned 3.2 run holds a real example from shot 6, which stopped at 926&nbsp;s when the energy check of the heat solve failed. The cause was a fill element whose three nodes lay almost on a line, giving it an absurd conductance. The solid solver refuses such an element when it is built (<a href="solid.html#fem">Step 7</a>), and the merge code does not create one.</p>
       <div class="callout why"><div class="callout-title">Why so much machinery around a heat solver</div>
-        <p>The state is stored as mass and heat content per cell; temperature is derived from them. As a cell's mass shrinks towards zero, its temperature becomes extremely sensitive to tiny changes in its heat. At the two phase boundaries, fully frozen and just melted, deciding which side a cell is on is ill-conditioned. And a micron-thin film bonded to a conducting wing couples to it ten to a hundred million times more strongly than its own heat capacity per step. The project turned these facts into twelve rules that every operation must obey. Two examples: mass always moves with the heat content per kilogram of the cell it leaves, and heat without mass enters only through the implicit heat solve. Figure 3 shows the result on the RG-15 loads: no interval needed halving.</p></div>
+        <p>Temperature is derived from mass and heat content, so a nearly empty cell's temperature swings with tiny changes in its heat. Deciding whether a cell is fully frozen or just melted is ill-conditioned. And a micron-thin film bonded to a wing couples to it far more strongly than its own heat capacity per step. The project turned these facts into a short list of rules that every operation must obey. For example, mass always moves with the heat content per kilogram of the cell it leaves.</p></div>
       <details class="history"><summary>Evidence: sources for this section</summary>
-        <p>The statement that no failed run stopped on a ledger is from GLAZE_ISSUE_HISTORY.md. The shot-end re-mesh was added to the replay tool after R40 (GLAZE_ROBUSTNESS.md, process lesson 9). The shot-6 failure is R41; the error message was "Enthalpy conduction global energy audit failed". The twelve rules are invariants I1-I12 of GLAZE_ROBUSTNESS.md; the sensitivity near zero mass and at the phase boundaries is discussed in GLAZE_ISSUE_HISTORY.md §2. Capture and replay are <code>_capture_failure</code> and <code>replay_captured_interval</code> in <code>icing/glaze_campaign.py</code>.</p>
+        <p>The statement that no failed run stopped on a ledger is from GLAZE_ISSUE_HISTORY.md. The shot-end re-mesh was added to the replay tool after R40 (GLAZE_ROBUSTNESS.md, process lesson 9). The shot-6 failure is R41 (<code>shot_06/ice/failure_interval_00025.pkl</code>, after six halvings); the element's area was 3×10⁻²⁴&nbsp;m² and its conductance about 10¹⁵&nbsp;W/(m&nbsp;K); the error message was "Enthalpy conduction global energy audit failed". The rules are invariants I1-I14 of GLAZE_ROBUSTNESS.md (heat without mass enters only through the implicit heat solve, for example; the coupling is ten to a hundred million times the film's capacity per step); the RG-15 shot ledgers record no halvings in any completed shot; the sensitivity near zero mass and at the phase boundaries is discussed in GLAZE_ISSUE_HISTORY.md §2. Capture and replay are <code>_capture_failure</code> and <code>replay_captured_interval</code> in <code>icing/glaze_campaign.py</code>.</p>
       </details>
 
       <!-- ============================================================ -->
@@ -442,12 +579,13 @@ python tools/replay_glaze_interval.py PACKAGE RESULTS KEY SHOT OUT
           <li><strong>First-order splitting</strong> of deposit, runback and freezing, controlled by the 0.25&nbsp;s sub-step.</li>
           <li><strong>Whole-element melting.</strong> A partly melted triangle keeps its water; the straight-interface cut is not connected.</li>
           <li><strong>Runoff.</strong> Water leaves only at the sharp corners of the clean wall or by being stripped by the air, and stripped water is not tracked further. The rivulet model is optional and weakly supported.</li>
-          <li><strong>Sealing and corner limits</strong> are choices about resolution, not calibrated constants.</li>
-          <li><strong>Status.</strong> No glaze ice shape has yet been compared with an experiment as validation; the project's own notes call a glaze validation package the decisive gap. The returned RG-15 runs show that the pieces work together, not that the physics is right (<a href="validation.html">Step 12</a>).</li>
+          <li><strong>Merging, sealing and corner limits</strong> are choices about resolution, not calibrated constants. Porous fills stand in for trapped air or water.</li>
+          <li><strong>Density.</strong> Ice is solid at 917&nbsp;kg/m³ unless the accretion-density model is on; its rime and frost densities are not validated here.</li>
+          <li><strong>Status.</strong> No warm glaze ice shape has yet been compared with an experiment. On the cold RG-15 3.3 case, the glaze path completed all 1,200&nbsp;s, but its ice area is about 0.62 of the measured one, an open discrepancy. The returned runs show that the pieces work together, not that the physics is right (<a href="validation.html">Step 12</a>).</li>
         </ul></div>
 
       <div class="callout code"><div class="callout-title">Where it lives</div>
-        <p><code>icing/glaze_campaign.py</code> → <code>glaze_controls</code>, <code>run_glaze_initial</code>, <code>run_glaze_ice</code>, <code>_maintain_solid</code>, <code>run_glaze_adaptation</code>, <code>run_glaze_shots</code>, <code>replay_captured_interval</code> · <code>icing/collected_coupled_melt.py</code> → <code>glaze_interval</code>, <code>_glaze_substep</code> · <code>icing/phase_columns.py</code> → <code>PhaseColumns</code>, <code>classify_phase_columns</code>, <code>settle_film_ice</code>, <code>consolidate_phase_columns</code> · <code>icing/coupled_phase_columns.py</code> → <code>advance_coupled_columns</code> · <code>icing/phase_column_runback.py</code>, <code>phase_column_remap.py</code>, <code>phase_column_checkpoint.py</code> · <code>icing/coupled_column_checkpoint.py</code> → <code>CoupledColumnHistory</code> · <code>icing/coupled_melt_mesh.py</code> → <code>advance_coupled_geometry</code> · <code>icing/column_ice_growth.py</code> → <code>promote_basal_column_ice</code> · <code>icing/melt_surface.py</code>, <code>melted_geometry.py</code>, <code>coupled_melt_remap.py</code> · <code>icing/heat_recession.py</code>, <code>thermal_recession.py</code>, <code>melting_step.py</code>, <code>sublimation_recession.py</code> · <code>icing/front_merging.py</code> · <code>icing/coupled_solid_remesh.py</code> · <code>icing/coupled_wall_refinement.py</code> · <code>tools/replay_glaze_interval.py</code>. Figures: <code>_build/fig_glaze.py</code>.</p></div>
+        <p><code>icing/glaze_campaign.py</code> → <code>glaze_controls</code>, <code>run_glaze_initial</code>, <code>run_glaze_ice</code>, <code>_maintain_solid</code>, <code>run_glaze_adaptation</code>, <code>run_glaze_shots</code>, <code>replay_captured_interval</code> · <code>icing/collected_coupled_melt.py</code> → <code>glaze_interval</code>, <code>_glaze_substep</code> · <code>icing/phase_columns.py</code> → <code>PhaseColumns</code>, <code>classify_phase_columns</code>, <code>settle_film_ice</code>, <code>consolidate_phase_columns</code> · <code>icing/coupled_phase_columns.py</code> → <code>advance_coupled_columns</code> · <code>icing/phase_column_runback.py</code>, <code>phase_column_remap.py</code>, <code>phase_column_checkpoint.py</code> · <code>icing/coupled_column_checkpoint.py</code> → <code>CoupledColumnHistory</code> · <code>icing/glaze_campaign.py</code> → <code>_advance_glaze_front</code>, <code>_fluid_mesh_with_rescue</code> · <code>icing/coupled_melt_mesh.py</code> → <code>advance_coupled_geometry</code> · <code>icing/column_ice_growth.py</code> → <code>promote_basal_column_ice</code> · <code>icing/melt_surface.py</code>, <code>melted_geometry.py</code>, <code>coupled_melt_remap.py</code> · <code>icing/heat_recession.py</code>, <code>thermal_recession.py</code>, <code>melting_step.py</code>, <code>sublimation_recession.py</code> · <code>icing/front_merging.py</code> · <code>icing/ice_mesh_quality.py</code> · <code>icing/accretion_density.py</code> · <code>icing/coupled_solid_remesh.py</code> · <code>icing/coupled_wall_refinement.py</code> · <code>tools/replay_glaze_interval.py</code>. Figures: <code>_build/fig_glaze.py</code>.</p></div>
     </article>
   </main>
 </div>
