@@ -116,7 +116,7 @@
         <dt>Recovery temperature <span class="see"><a href="thermo.html">thermo</a></span></dt>
         <dd>\(T_\infty + r U^2/(2 c_{p})\): the temperature the air would reach at the wall from friction heating, with recovery factor \(r\) (0.85 by default). Convection cools the surface towards it.</dd>
         <dt>Registration <span class="see"><a href="validation.html">validation</a></span></dt>
-        <dd>Where a measured ice outline sits relative to the airfoil (origin, scale, angle). For RG-15 it is unresolved, which limits shape comparisons.</dd>
+        <dd>Where a measured ice outline sits relative to the airfoil (origin, scale, angle). Computed and measured RG-15 outlines must first share a frame: the solver pitches the airfoil 4° in the tunnel frame, while the outlines are given in the airfoil frame. Even in the right frame, a residual offset of a fraction of a millimetre is unresolved, which limits shape comparisons.</dd>
         <dt>Rime ice <span class="see"><a href="basics.html">basics</a></span></dt>
         <dd>White, opaque ice formed in cold conditions when droplets freeze on impact (\(n = 1\)).</dd>
         <dt>Runback <span class="see"><a href="film.html">film</a></span></dt>

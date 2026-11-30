@@ -277,7 +277,7 @@ if not np.any(attached) or not np.any(np.where(attached.any(axis=1),basal,0.)&gt
 
       <h3>How much ice may wait in the columns?</h3>
       <p>The solver's quality checks include a limit on column ice, because ice that waits there is invisible to the airflow. A first version limited it to 2&nbsp;% of all the ice. Both RG-15 runs failed that check early, at about 10&nbsp;% after 30&nbsp;s, and passed it later.</p>
-      <p>The share turned out to measure elapsed time more than error. Early in a run, nearly all the ice is a layer thinner than 5&nbsp;µm, held in the columns on purpose. Late in a run, a local lag of 419&nbsp;µm beside a closing crevice was only 0.11&nbsp;% of the total, and passed. What matters for the airflow is how far the CFD wall trails the ice at any one place. The check now says: at the end of every shot, no row may hold more than 50&nbsp;µm of column ice. The 50&nbsp;µm is an engineering choice about resolution, not a measured sensitivity of the CFD.</p>
+      <p>The share turned out to measure elapsed time more than error. Early in a run, nearly all the ice is a layer thinner than 5&nbsp;µm, held in the columns on purpose. Late in a run, a local lag of 419&nbsp;µm beside a closing crevice was only 0.11&nbsp;% of the total, and passed. What matters for the airflow is how far the CFD wall trails the ice at any one place. The check therefore says: at the end of every shot, no row may hold more than 50&nbsp;µm of column ice. The 50&nbsp;µm is an engineering choice about resolution, not a measured sensitivity of the CFD.</p>
 
       <figure>
         <div class="frame"><img src="figures/glaze_ledger.png" alt="Per-shot glaze ledgers for RG-15 cases 3.1 and 3.2: solid ice, column ice, liquid and solid mesh size"></div>
