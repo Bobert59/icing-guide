@@ -20,7 +20,7 @@
     <article class="content">
       <div class="kicker">Step 9 · Refining, deforming, remeshing</div>
       <h1>Refining, deforming, remeshing</h1>
-      <p class="lede">After each shot, the ice wall has moved by up to a few millimetres. Before the next airflow solution, the solver must fit its meshes to the new wall. This page explains how it adds points to the wall, how it fits the air mesh to the new shape by bending the old mesh or building a new one, and how it carries the old flow solution across. Every example comes from real meshes of the RG-15 campaigns.</p>
+      <p class="lede">After each shot, the ice wall has moved by up to a few millimetres. Before the next airflow solution, the solver must fit its meshes to it. This page explains how it adds points to the wall, bends the old air mesh or builds a new one, and carries the old flow solution across. Every example comes from real meshes of the RG-15 campaigns.</p>
 
       <div class="toc"><strong>On this page</strong>
         <ol>
@@ -41,8 +41,8 @@
 
       <!-- ============================================================ -->
       <h2 id="why">Why the mesh must follow the ice <span class="level basic">Basic</span></h2>
-      <p>The flow solver, SU2 (see <a href="airflow.html">Airflow with SU2</a>), works on a <b>fluid mesh</b>: a set of small cells that cover the air around the airfoil. Next to the wall, the cells are very thin and stacked in layers. They have to be. Within a fraction of a millimetre, the air speed rises from zero at the wall to nearly the free-stream speed. This thin region is the <b>boundary layer</b>. The heat transfer and shear that drive freezing are computed from its first few cells.</p>
-      <p>When ice grows, the wall moves out into the air. Figure 1 shows how far it moves in one shot of the RG-15 rime run. The grey line is the wall that the shot-6 mesh was built on, at 830&nbsp;s. The blue line is the ice wall after shot 6, at 1030&nbsp;s. At the tip (call-out 1), the new ice lies 1.73&nbsp;mm upstream of the old wall. The whole stack of thin layers, and a band of larger triangles beyond it, now sits inside the ice. The next computational fluid dynamics (CFD) run needs a mesh whose first cells sit on the blue line.</p>
+      <p>The flow solver, SU2 (see <a href="airflow.html">Airflow with SU2</a>), works on a <b>fluid mesh</b>: a set of small cells that cover the air around the airfoil. Next to the wall, the cells are very thin and stacked in layers, because within a fraction of a millimetre the air speed rises from zero to nearly the free-stream speed. This thin region is the <b>boundary layer</b>. Its first few cells set the heat transfer and shear that drive freezing.</p>
+      <p>When ice grows, the wall moves out into the air. Figure 1 shows one shot of the RG-15 rime run: the grey line is the wall the shot-6 mesh was built on, the blue line the ice wall 200&nbsp;s later. At the tip (call-out 1), the new ice lies 1.73&nbsp;mm upstream of the old wall. The whole stack of thin layers now sits inside the ice. The next computational fluid dynamics (CFD) run needs a mesh whose first cells sit on the blue line.</p>
       <figure>
         <div class="frame"><img src="figures/mesh_why_follow.png" alt="Shot-6 CFD mesh near the RG-15 rime ice tip with the 1030 s ice wall overlaid, inside the old cells"></div>
         <figcaption><b>Figure 1.</b> The shot-6 mesh of the RG-15 rime run, with the ice wall 200&nbsp;s later.</figcaption>
@@ -54,9 +54,9 @@
         <li><b>Map the old flow solution</b> onto the new mesh as a starting guess for the next CFD run.</li>
       </ol>
       <div class="callout plain"><div class="callout-title">In plain words</div>
-        <p>The air mesh is a tailored suit for the airfoil. When ice grows, the suit no longer fits. The solver first adds seams to the wall where it has stretched. Then it either stretches the old suit over the new shape or sews a new one, and checks the fit before the flow is solved again.</p></div>
+        <p>The air mesh is a tailored suit for the airfoil. When ice grows, the suit no longer fits. The solver adds seams where the wall has stretched, then stretches the old suit or sews a new one, and checks the fit before the flow is solved again.</p></div>
       <details class="history"><summary>Evidence: sources for this section</summary>
-        <p>Figure 1 data: <code>runs/nibi/ms_rg15c</code>, mesh <code>package/results/shot_06/flow/mesh.su2</code> (437,273 cells) and the 1030&nbsp;s ice surface <code>shot_06/ice/surface.csv</code>; script <code>_build/fig_mesh.py</code>. Campaigns, rime and glaze alike, run on the glaze path (<code>"ice_model": "glaze"</code>, docs/MODELS.md), whose shot-end pipeline is <code>glaze_campaign.run_glaze_adaptation</code>. The cold nodal path (<code>campaign.run_adaptation</code> and <code>nodal_coupling._adapt_meshes</code>) remains for earlier packages and the nodal tools; ms_rg15c, the source of most figures here, ran on it. Both use the same refinement targets, fluid update and warm start. Design note: <code>docs/MESH_ADAPTATION.md</code>.</p>
+        <p>Figure 1 data: <code>runs/nibi/ms_rg15c</code>, mesh <code>package/results/shot_06/flow/mesh.su2</code> (437,273 cells) and the 1030&nbsp;s ice surface <code>shot_06/ice/surface.csv</code>; script <code>_build/fig_mesh.py</code>. Campaigns, rime and glaze alike, run on the glaze path (<code>"ice_model": "glaze"</code>, docs/MODELS.md), whose shot-end pipeline is <code>glaze_campaign.run_glaze_adaptation</code>. The cold nodal path (<code>campaign.run_adaptation</code> and <code>nodal_coupling._adapt_meshes</code>) remains for earlier packages and the nodal tools; ms_rg15c, the source of Figures 1, 3-6 and 12, ran on it. Both use the same refinement targets, fluid update and warm start. Design note: <code>docs/MESH_ADAPTATION.md</code>.</p>
       </details>
 
       <!-- ============================================================ -->
@@ -84,14 +84,15 @@
         </div>
         <figcaption><b>Figure 2.</b> The geometric measures the solver checks on every mesh cell.</figcaption>
       </figure>
-      <p>Figure 2 sketches four of them; the list explains all six:</p>
+      <p>Figure 2 sketches four of them; the list explains them all:</p>
       <ul>
         <li><b>Signed area.</b> A cell whose corners do not run counter-clockwise has negative area: it is turned inside out. One such cell, or one corner of zero angle, makes the mesh invalid.</li>
-        <li><b>Corner sine</b>, also called the <b>scaled Jacobian</b>: the sine of the cell's worst corner angle, 1 for a right angle and near 0 for a sliver. No cell may fall below 0.10, a corner of about 5.7°. In a deformed mesh, each cell must also keep at least a quarter of its old corner sine and 5&nbsp;% of its old area. This catches a sudden collapse even when another cell holds the overall minimum.</li>
+        <li><b>Corner sine</b>, also called the <b>scaled Jacobian</b>: the sine of the cell's worst corner angle, 1 for a right angle and near 0 for a sliver. No cell may fall below 0.10, a corner of about 5.7°. A deformed cell must also keep a quarter of its old corner sine and 5&nbsp;% of its old area.</li>
         <li><b>Edge aspect ratio</b>: the longest edge of a cell over its shortest edge. Near-wall cells are long and thin on purpose, so the solver reports this number but does not limit it.</li>
         <li><b>First-cell height</b> \(h_1\) on each wall panel: the area of the cell on that panel divided by the panel length. For a triangle, it is twice that.</li>
         <li><b>y⁺</b>, the first-cell height in "wall units": \(y^+ = \rho\,u_\tau h_1/\mu\). Here \(u_\tau = \sqrt{\tau_w/\rho}\) is the friction velocity, \(\tau_w\) the latest wall shear stress, \(\rho\) the air density and \(\mu\) its dynamic viscosity. The shear-stress transport (SST) turbulence model used here wants \(y^+\) of about 1.</li>
         <li><b>Topology</b>, meaning how cells connect. Every interior edge must be shared by exactly two cells, and every boundary edge must carry exactly one boundary label. Positive areas alone cannot catch a duplicated cell or a hanging edge.</li>
+        <li><b>Control-volume ratio.</b> SU2 stores its unknowns at the nodes, and each node owns a small area around it, its <b>control volume</b>. Where two neighbouring volumes differ greatly in size, the flux between them is less accurate. The solver tries to keep the largest ratio between neighbours below 10, but does not reject a mesh for it.</li>
       </ul>
 <pre><code class="language-python">areas[indices] = .5 * cross(points - points[:, :1], edges).sum(axis=1)
 corners = cross(edges, np.roll(edges, -1, axis=1))
@@ -101,23 +102,23 @@ aspect[indices] = lengths.max(axis=1) / np.maximum(lengths.min(axis=1), 1e-300)
 </code></pre>
       <div class="code-src">icing/mesh.py, Mesh.cell_metrics() (simplified)</div>
       <p>The cross product of two neighbouring edges, divided by their lengths, is the sine of the corner between them; the smallest over the corners is the cell's corner sine.</p>
-      <p>The ice body has its own mesh: the triangles of the heat-conduction solve in <a href="solid.html">Heat inside the ice</a>. Its quality matters for a different reason. For linear triangles, the conductance of an interior edge is \((k/2)(\cot a + \cot b)\), where \(a\) and \(b\) are the two angles facing the edge; it turns negative when \(a+b\) exceeds 180°. So after every geometry step, the solver keeps the ice mesh locally Delaunay, which prevents this, by flipping edges and removing buried vertices. Water mass and heat content are conserved.</p>
+      <p>The ice body has its own mesh: the triangles of the heat-conduction solve in <a href="solid.html">Heat inside the ice</a>. For linear triangles, the conductance of an interior edge is \((k/2)(\cot a + \cot b)\), where \(a\) and \(b\) are the two angles facing the edge. It turns negative when \(a+b\) exceeds 180°, and can then drive heat from cold to hot. So after every geometry step, the solver flips such edges where it can and removes or cuts ice triangles with an angle above 150° (see <a href="#cavity">Re-triangulating the ice</a>). This does not remove every negative conductance.</p>
       <details class="history"><summary>Evidence: where the measures are computed</summary>
-        <p>Checks: <code>Mesh.require_valid()</code>, <code>Mesh.cell_metrics()</code>, <code>Mesh.quality()</code> and <code>Mesh.topology()</code> in <code>icing/mesh.py</code>; constants <code>MIN_CORNER_SINE = 0.10</code>, <code>MIN_CORNER_RATIO = 0.25</code> and the area ratio <code>min_ratio = 0.05</code>. First-cell heights: <code>fluid_remesh.wall_layer_metrics()</code>. Predicted y⁺: <code>mesh_adaptation.predicted_yplus</code>. Ice mesh: <code>ice_mesh_quality.restore_ice_shape</code> (edge flips, buried vertices) and <code>ice_quality()</code> (largest angle, number of non-Delaunay edges).</p>
+        <p>Checks: <code>Mesh.require_valid()</code>, <code>Mesh.cell_metrics()</code>, <code>Mesh.quality()</code> and <code>Mesh.topology()</code> in <code>icing/mesh.py</code>; constants <code>MIN_CORNER_SINE = 0.10</code>, <code>MIN_CORNER_RATIO = 0.25</code> and the area ratio <code>min_ratio = 0.05</code>. First-cell heights: <code>fluid_layers.wall_layer_metrics()</code>. Predicted y⁺: <code>mesh_adaptation.predicted_yplus</code>. Control-volume ratio: <code>fluid_grading._volume_data</code> gives each node an equal share of every incident cell and reports <code>max_dual_volume_ratio</code> with its edge; <code>fluid_fidelity._median_volumes</code> computes the median-dual areas behind <code>max_median_volume_ratio</code>. The two agree on triangles and parallelograms. The limit of 10 is criterion Q5 of the local mesh benchmarks (docs/MESH_BENCHMARKS.md, Q1-Q6), a scorecard, not a runtime gate: <code>require_valid</code> does not test it. Ice mesh: <code>ice_mesh_quality.restore_ice_shape</code> and <code>ice_quality()</code> (largest angle, number of non-Delaunay edges); the angle limit is <code>sublimation_recession.MAX_ANGLE_DEG</code> = 150.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="refine">Wall refinement <span class="level intermediate">Intermediate</span></h2>
-      <p>How many points does the wall need? As the <a href="growth.html#facets">previous page</a> showed, a wall that keeps its vertices turns into flat facets as it grows. Refinement adds vertices where panels have stretched. It works in two parts: deciding how long each panel should be, then splitting the panels that are too long.</p>
+      <p>How many points does the wall need? As the <a href="growth.html#facets">previous page</a> showed, a wall that keeps its vertices turns into flat facets as it grows. Refinement decides how long each panel should be, then splits the panels that are too long.</p>
       <h3>The target spacing</h3>
       <p>Each panel gets a target length: the smaller of two limits.</p>
       <ul>
         <li><b>Design spacing</b>: the length of the clean-wall panel at the nearest point of the airfoil. This keeps the mesh designer's intent, such as fine panels at the leading edge.</li>
-        <li><b>Curvature limit</b>: a panel may turn the wall by at most 5°. The curvature is smoothed over about four design spacings, so a true corner gets a finite number of points. Vertices where the wall turns by more than 60°, such as a blunt trailing edge, count as features, not as curvature.</li>
+        <li><b>Curvature limit</b>: a panel may turn the wall by at most 5°. The curvature is smoothed over about four design spacings, so a true corner gets a finite number of points. Turns above 60°, such as a blunt trailing edge, count as features, not curvature.</li>
       </ul>
-      <p>The solver then <b>grades</b> the targets so that panel sizes change smoothly along the wall. Moving along the wall, the target may grow by at most 0.2 times the distance travelled. The curvature limit applies only to iced panels. The clean wall keeps the designer's spacing; only the ice is adapted.</p>
+      <p>The solver then <b>grades</b> the targets so that panel sizes change smoothly along the wall. Along the wall, the target may grow by at most 0.2 times the distance travelled. The curvature limit applies only to iced panels; the clean wall keeps the designer's spacing.</p>
       <h3>Exact splitting</h3>
-      <p>Any panel longer than 1.5 times its target is cut into equal pieces, each no longer than the target. The new vertices lie exactly on the old panels. So the wall's shape, the area it encloses and every stored amount of ice and water stay unchanged.</p>
+      <p>Any panel longer than 1.5 times its target is cut into equal pieces, each no longer than the target. The new vertices lie exactly on the old panels, so the wall's shape and every stored amount of ice and water stay unchanged.</p>
 <pre><code class="language-python">pieces = np.where(lengths &gt; split_ratio*panel_target, np.ceil(lengths/panel_target), 1).astype(int)
 for i, count in enumerate(pieces):
     a = surface.points[i]; edge = surface.edges[i]
@@ -127,44 +128,56 @@ for i, count in enumerate(pieces):
         parent.append(i); start.append(k/count); stop.append((k+1)/count)
 </code></pre>
       <div class="code-src">icing/wall_resolution.py, refine_wall() (simplified)</div>
-      <p>The loop also records each new panel's parent and the fraction of it the new panel covers, so every quantity stored per panel moves across without loss. A panel under ice thinner than a quarter of its target is left alone. Such thin ice cannot have stretched the panel, and a cavity under it would be a sliver.</p>
-      <p>Figure 3 shows the refinement at the end of shot 6 of the RG-15 rime run. In the top-left panel, orange dots mark the 103 new vertices among the 773 old ones; they cluster around the nose and the upper horn. The top-right panel zooms in on the longest panel: 163&nbsp;µm, 4.45 times its target, now cut into five pieces on the same line. The bottom panel shows each iced panel's length over its target. Before refinement (dark), many panels lie above the split line at 1.5 and some above the hard limit of 2.5. After it (blue), the largest is 1.49.</p>
+      <p>The loop also records each new panel's parent and fraction, so every quantity stored per panel moves across without loss. A panel under ice thinner than a quarter of its target is left alone: such ice cannot have stretched it, and a cavity under it would be a sliver.</p>
+      <p>Figure 3 shows the refinement at the end of shot 6 of the RG-15 rime run. Top left, orange dots mark the 103 new vertices. Top right, the longest panel, 4.45 times its target, is cut into five pieces on the same line. The bottom panel shows each iced panel's length over its target: many lie above the split line before refinement (dark), none after it (blue).</p>
       <figure class="wide">
         <div class="frame"><img src="figures/mesh_wall_refinement.png" alt="RG-15 rime wall at 1030 s with 103 inserted vertices and panel length over target before and after refinement"></div>
         <figcaption><b>Figure 3.</b> Refining the RG-15 rime wall at 1030&nbsp;s: where vertices were added, and panel length over target.</figcaption>
       </figure>
+      <h3>Narrow gaps and notches</h3>
+      <p>Two more rules act where the air passage is narrow. Where another part of the wall faces a panel across a gap narrower than half the panel's length, the solver projects the facing vertices onto the panel and splits it there. It does so when the two rows are staggered or the facing wall is much finer, either of which would force thin, slanted air cells into the gap. Such a split is never deferred.</p>
+      <p>At a V-shaped notch with an opening between about 17° and 35°, the solver splits both sides at the same distance from the bottom. The air mesher can then fill the small triangle left at the bottom with one good cell (see <a href="#remesh">Remeshing</a>).</p>
       <details class="history"><summary>Evidence: settings and data</summary>
-        <p>Settings (<code>WallResolution</code>): <code>design_factor</code> 1.0, <code>max_turn_deg</code> 5, <code>curvature_window</code> 4, <code>feature_angle_deg</code> 60, <code>grading</code> 1.2 (<code>grade()</code> limits \(h_j \le h_k + 0.2\,\Delta s\)), <code>split_ratio</code> 1.5, <code>max_length_ratio</code> 2.5. Splitting repeats up to six passes (<code>adapt_surface</code>). The parent and fraction record feeds <code>Refinement.panel_operator</code>, which also carries outlet panels and panel lineage. Thin ice: <code>THIN_ICE_FRACTION</code> = 0.25. Figure 3 data: the offline replay <code>runs/nibi/ms_rg15c/diagnosis/fixed_replay_wsl</code>, recomputed with <code>wall_resolution.target_spacing</code> and the campaign's settings; the bottom panel covers the front 30&nbsp;mm.</p>
+        <p>Settings (<code>WallResolution</code>): <code>design_factor</code> 1.0, <code>max_turn_deg</code> 5, <code>curvature_window</code> 4, <code>feature_angle_deg</code> 60, <code>grading</code> 1.2 (<code>grade()</code> limits \(h_j \le h_k + 0.2\,\Delta s\)), <code>split_ratio</code> 1.5, <code>max_length_ratio</code> 2.5, <code>min_spacing</code> 10&nbsp;µm. Splitting repeats up to six passes, then aligns the two sides of narrow gaps once (<code>adapt_surface</code>). Gap alignment: <code>wall_resolution.facing_panel_splits</code>, for gaps below 0.5 of the panel length; a facing wall is "much finer" when its local panel is below 0.45 of the panel, and staggered rows must lie within 0.30 of the panel length and face each other within about 26°. Projections closer than <code>min_spacing</code> are merged, and a line of sight through another ice lobe is rejected. Panels under thin ice are protected: they may supply a projection but never receive a split. Notch legs: <code>_split_notch_legs</code>, for openings from asin(0.30) to 2·asin(0.30); each leg gets length <code>min_spacing</code>/sin(opening/2). Urgency: <code>wall_refinement.refinement_status</code>, shared by <code>wall_status</code> and <code>coupled_wall_refinement.coupled_wall_status</code>, reports a facing split as needed and urgent. The parent and fraction record feeds <code>Refinement.panel_operator</code>, which also carries outlet panels and panel lineage. Thin ice: <code>THIN_ICE_FRACTION</code> = 0.25. The longest panel in Figure 3 is 163&nbsp;µm. Figure 3 data: the offline replay <code>runs/nibi/ms_rg15c/diagnosis/fixed_replay_wsl</code>, recomputed with <code>wall_resolution.target_spacing</code> and the campaign's settings; the bottom panel covers the front 30&nbsp;mm.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="cavity">Re-triangulating the ice under the split panels <span class="level intermediate">Intermediate</span></h2>
-      <p>When the wall gains a vertex, the ice mesh must gain it too, because the wall is also the outer edge of the ice's conduction mesh. Otherwise the new vertex would be a <b>hanging node</b>: a point on a triangle's edge that is not one of its corners. The solver rebuilds part of the ice mesh around the new vertices, in five steps:</p>
+      <p>When the wall gains a vertex, the ice mesh must gain it too, because the wall is also the outer edge of the ice's conduction mesh. Otherwise it would be a <b>hanging node</b>, on a triangle's edge but not one of its corners. The solver rebuilds part of the ice mesh in five steps:</p>
       <ol class="steps">
-        <li><b>Select the region.</b> On the phase-aware glaze path, which every campaign uses, the region is each connected piece of ice that owns a split panel. The cold nodal path, kept for earlier packages and the nodal tools, takes only a shallow cavity: the ice within two new-panel lengths of the split panels, plus the triangle that owns each split panel. The airfoil itself is never touched.</li>
-        <li><b>Re-triangulate it with Gmsh</b>, the open-source mesh generator. The region's boundary and the edges between different materials stay fixed; the new wall vertices go on the split edges. Ice whose properties differ only within a narrow band counts as one material. If Gmsh returns a flat triangle, or loses or duplicates a fixed vertex, the solver tries a second and then a third meshing algorithm.</li>
+        <li><b>Select the region.</b> On the glaze path, the region is each connected piece of ice that owns a split panel. The cold nodal path takes only a shallow cavity: the ice within two new-panel lengths of the split panels, plus the triangle that owns each split panel. The airfoil is never part of the region.</li>
+        <li><b>Re-triangulate it with Gmsh</b>, the open-source mesh generator, keeping the region's boundary and material interfaces fixed and putting the new wall vertices on the split edges. If Gmsh returns a flat triangle, or loses or duplicates a fixed vertex, the solver tries a second and then a third algorithm. Only if all three fail does it split a flat triangle together with its neighbour itself.</li>
         <li><b>Transfer the heat.</b> Each new triangle takes heat from the old triangles it overlaps, with weights that are never negative, so no temperature leaves the old range.</li>
-        <li><b>Move the wall record.</b> On the glaze path, the columns of ice, water and film on each wall vertex (see <a href="glaze.html">Glaze</a>) are shared among the new wall cells by overlap of wall length. A column can spread sideways by at most half a panel. On the cold path, the record of growth layers is split at the same fractions.</li>
+        <li><b>Move the wall record.</b> The columns of ice, water and film on each wall vertex (see <a href="glaze.html">Glaze</a>), or the cold path's growth layers, are shared among the new wall cells by overlap of wall length.</li>
         <li><b>Audit.</b> Total mass and energy must match to roundoff, and the state must pass its full validation.</li>
       </ol>
-      <p>On the glaze path, the edge-flip pass that keeps the ice mesh locally Delaunay then runs on the refined ice mesh. If any step fails there, the solver keeps the old state and reports the shortfall; the cold path stops instead (see <a href="#failure">Failure policy</a>).</p>
-      <p>Figure 4 shows the shallow cavity of the cold path, from the RG-15 rime run that used it. On the left, the orange band is the cavity. It looks striped because each earlier layer of ice left a row of long, thin triangles. On the right, Gmsh has replaced its 11,427 triangles with 4,632 better-shaped ones, with the new wall vertices (orange dots) as corners. The grey triangles beyond the band are identical in both panels. The energy error was \(7.3\times10^{-11}\)&nbsp;J/m.</p>
+      <p>If any step fails on the glaze path, the solver keeps the old state and reports the shortfall; the cold path stops instead (see <a href="#failure">Failure policy</a>).</p>
+      <h3>Repairing the ice shape</h3>
+      <p>On the glaze path, a shape pass then works on the ice triangles, as after the other geometry steps of the ice stage. It tries, in order:</p>
+      <ol class="steps">
+        <li><b>Flip</b> the shared edge of two ice triangles when the two angles facing it add up to more than 180°.</li>
+        <li><b>Remove</b> a buried vertex at a flat corner and fill the hole. Neighbouring buried vertices that block each other are removed together.</li>
+        <li><b>Cut</b> a triangle with an angle above 150° from that corner to the opposite edge. The cut continues through the next triangles until the mesh conforms again, if need be into the airfoil's own mesh below the ice.</li>
+        <li><b>Remove</b> one or two other buried vertices next to a corner that no cut can reach.</li>
+      </ol>
+      <p>The wall, the ice–airfoil boundary and the contact points never move, and water and heat are conserved to roundoff. There are costs. A triangle that replaces several removed vertices averages the properties of the materials it spans. On seven RG-15 shot-end walls, the pass removed every ice triangle above 150°, but more edges had a negative conductance, though the largest became smaller.</p>
+      <p>Figure 4 shows the shallow cavity of the cold path, in the RG-15 rime run. On the left, the orange band is the cavity, striped because each earlier ice layer left a row of long, thin triangles. On the right, Gmsh has replaced its 11,427 triangles with 4,632 better-shaped ones, with the new wall vertices (orange dots) as corners.</p>
       <figure class="wide">
         <div class="frame"><img src="figures/mesh_cavity_before_after.png" alt="Solid ice mesh near the RG-15 rime tip before and after the cavity re-triangulation"></div>
         <figcaption><b>Figure 4.</b> The ice conduction mesh at the RG-15 rime tip, before and after the cavity is re-triangulated.</figcaption>
       </figure>
       <details class="history"><summary>Evidence: functions, tolerances, retries and data</summary>
-        <p>Glaze path: <code>coupled_wall_refinement.refine_coupled_wall()</code> calls <code>coupled_solid_remesh._remesh</code> with the inserted points; every ice component owning a split edge is re-triangulated. Heat moves by the positive, mass-weighted overlap projection of specific enthalpy (<code>solid_remap</code>); the component mass is normalized to the old total (limit 10⁻⁷) and a uniform shift closes the enthalpy roundoff. Columns: <code>remap_columns_with_weights</code> with dual-length weights. Audit: mass 10⁻¹⁰ and energy 10⁻⁹ relative, columns included; on failure the report reads "kept". The shape pass is <code>ice_mesh_quality.restore_ice_shape</code>, in <code>glaze_campaign._refine_glaze_wall</code>. Cold nodal path: <code>wall_refinement.refine_nodal_wall()</code> with <code>select_cavity</code> (<code>depth_factor</code> = 2; owning triangles added on 2026-11-17, see the case study), <code>_cavity_transfer</code> (capacity-weighted), <code>refine_layered_inventory</code>, <code>_dual_remap</code>; audit mass 10⁻¹², energy 10⁻⁹, and no eligible panel above <code>max_length_ratio</code> = 2.5. Both paths mesh with <code>remesh_cavity</code>. Material interfaces: <code>_interface_edges</code> bins each property on a logarithmic grid of half the remap tolerance, and an edge stays free only inside one bin (GLAZE_ROBUSTNESS R50-R51). Algorithms: <code>CAVITY_ALGORITHMS</code> = (6, 1, 5), Frontal-Delaunay, MeshAdapt, Delaunay; the retry on a flat triangle came from glz85_32 (R48), the retry on a duplicated fixed vertex from a cluster Gmsh build (R52). Figure 4 data: <code>package/results/shot_06/ice/solid.json</code> and <code>diagnosis/fixed_replay_wsl/adapt/solid.json</code> of <code>runs/nibi/ms_rg15c</code>; <code>wall_refinement_00.json</code> records 104&nbsp;s in total, 1.14&nbsp;s of Gmsh.</p>
+        <p>Glaze path: <code>coupled_wall_refinement.refine_coupled_wall()</code> calls <code>coupled_solid_remesh._remesh</code> with the inserted points; every ice component owning a split edge is re-triangulated. Heat moves by the positive, mass-weighted overlap projection of specific enthalpy (<code>solid_remap</code>); the component mass is normalized to the old total (limit 10⁻⁷) and a uniform shift closes the enthalpy roundoff. Columns: <code>remap_columns_with_weights</code> with dual-length weights; a column spreads sideways by at most half a panel. Audit: mass 10⁻¹⁰ and energy 10⁻⁹ relative, columns included; on failure the report reads "kept". The shape pass is <code>ice_mesh_quality.restore_ice_shape</code>, in <code>glaze_campaign._refine_glaze_wall</code>. Cold nodal path: <code>wall_refinement.refine_nodal_wall()</code> with <code>select_cavity</code> (<code>depth_factor</code> = 2; owning triangles added on 2026-11-17, see the case study), <code>_cavity_transfer</code> (capacity-weighted), <code>refine_layered_inventory</code>, <code>_dual_remap</code>; audit mass 10⁻¹², energy 10⁻⁹, and no eligible panel above <code>max_length_ratio</code> = 2.5. Both paths mesh with <code>remesh_cavity</code>. Ice whose properties differ only within a narrow band counts as one material: <code>_interface_edges</code> bins each property on a logarithmic grid of half the remap tolerance, and an edge stays free only inside one bin (GLAZE_ROBUSTNESS R50-R51). Algorithms: <code>CAVITY_ALGORITHMS</code> = (6, 1, 5), Frontal-Delaunay, MeshAdapt, Delaunay; the retry on a flat triangle came from glz85_32 (R48), the retry on a duplicated fixed vertex from a cluster Gmsh build (R52). The first repairable flat result is kept as a fallback; <code>_repair_flat_caps</code> splits a flat cap whose free edge bridges two collinear boundary edges with its one neighbour across that edge, and the record carries <code>flat_caps_split</code>. That repair came from the rgd6_density shot-3 refusal (R54; docs/NIBI_RETURN_2026-12-17_RG15_DENSITY_MESHER.md §6). Shape pass (glaze path only, when the package sets the <code>ice_shape</code> control, as the RG-15 packages do): <code>restore_ice_shape</code> (flips, single-vertex removal), then <code>ice_refinement.clear_stacked_tips</code> (joint removal, accepted only if the whole new disk meets the limit; mass and conductivity weighted by triangle overlap) and <code>ice_refinement.refine_obtuse</code>: an ice-only pass with a budget of 3&nbsp;% of the ice triangles (at least 8, at most 5,000), then a pass through buried substrate edges (2&nbsp;%, at most 1,024), paths of at most 256 splits, then <code>_clear_endpoints</code> on disks of at most 20 triangles. Substrate subdivision interpolates temperature and rebuilds lumped heat capacity; inherited obtuse substrate corners can remain (13,396 of 144,522 substrate triangles above 150° in the rgd6 meshes). Evidence for the trade-offs, from seven local previews of the rgd6_density walls (docs/NIBI_RETURN_2026-12-17_RG15_DENSITY_MESHER.md §8-9, PHYSICS_REVIEW.md top entries): ice triangles above 150° went 558 → 89 → 0 over the two repair stages; edges with negative conductance went 82,384 → 86,086 while the largest coefficient fell from 30.76 to 3.92; residuals stayed below 6e-17&nbsp;kg/m and 9e-11&nbsp;J/m. These are numerical checks; whether the changed conductances affect heat transfer or ice shape over many steps is untested. In the shot-6 preview behind Figures 8 and 9 (code 7e79ce8), the pass made 1,068 flips, removed 86 vertices (65 jointly, 7 at endpoints), inserted 3,547 and split 341 substrate triangles, leaving a largest ice angle of 150.0°. Figure 4 data: <code>package/results/shot_06/ice/solid.json</code> and <code>diagnosis/fixed_replay_wsl/adapt/solid.json</code> of <code>runs/nibi/ms_rg15c</code>; <code>wall_refinement_00.json</code> records 104&nbsp;s in total, 1.14&nbsp;s of Gmsh, and an energy error of 7.3 × 10⁻¹¹&nbsp;J/m.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="deform">Deforming the fluid mesh with SU2_DEF <span class="level intermediate">Intermediate</span></h2>
-      <p>The cheaper update keeps the old mesh and moves its nodes. SU2's mesh-deformation tool, <b>SU2_DEF</b>, moves the interior nodes smoothly to follow the new wall, by one of two methods:</p>
+      <p>The cheaper update keeps the old mesh and moves its nodes. SU2's deformation tool, <b>SU2_DEF</b>, moves the interior nodes smoothly with the new wall, by one of two methods:</p>
       <ul>
         <li><b>RBF</b> (radial basis functions). The motion of each interior node is a smooth interpolation of the wall motion. The interpolating functions fade to zero beyond a set radius.</li>
         <li><b>ELASTIC</b>. The mesh is treated as an elastic solid that is stiffer near the wall.</li>
       </ul>
-      <p>Deformation keeps every node, cell and boundary label, so flow values simply travel with their nodes. Before the solver uses a deformed mesh, it checks the structure: nothing may change except node positions, and every wall node must sit on the new ice wall to within roundoff. It then snaps the wall nodes to the exact ice coordinates and checks the quality:</p>
+      <p>Deformation keeps every node, cell and boundary label, so flow values travel with their nodes. The solver first checks that only node positions changed and that every wall node sits on the new ice wall to within roundoff. It then snaps the wall nodes to the exact ice coordinates and checks the quality:</p>
 <pre><code class="language-python">yplus = predicted_yplus(heights, shear, flow)
 if yplus.max() &gt; adaptation.max_yplus_ratio*target:                       # 2 x target
     reasons.append(f'predicted y+ {yplus.max():.3g} &gt; ...')
@@ -179,100 +192,161 @@ if drift.max() &gt; adaptation.max_height_drift:                                
     reasons.append(f'first-cell height drift {drift.max():.3g}')
 </code></pre>
       <div class="code-src">icing/mesh_adaptation.py, deformation_checks() (simplified; defaults from MeshAdaptation)</div>
-      <p>In words: the predicted y⁺, from the last CFD solution's wall shear, may nowhere exceed twice its target, and its median may not fall below a tenth of it. Wall cells need a corner sine of at least 0.3, all cells at least 0.2. No first-cell height may change by more than a factor of 1.5.</p>
-      <p>Figure 5 shows a real rejection, at the end of shot 3 of the rime run (430&nbsp;s). The left panel plots the first-cell height drift on every wall panel. Both methods stay near 1 along most of the wall, but near panel 663, on the upper nose, both pass the limit of 1.5: RBF reaches 1.79, ELASTIC 1.80. The right panel shows a second RBF failure: beyond the wall layers, one triangle (filled) was squeezed to a corner sine of 0.146.</p>
+      <p>In words: the predicted y⁺, from the last wall shear, may nowhere exceed twice its target, nor its median fall below a tenth of it. Wall cells need a corner sine of at least 0.3, all cells 0.2. No first-cell height may change by more than a factor of 1.5.</p>
+      <p>Figure 5 shows a real rejection, at the end of shot 3 of the rime run. The left panel plots the first-cell height drift per wall panel: both methods pass the limit of 1.5 on the upper nose. The right panel shows a second RBF failure: beyond the layers, one triangle (filled) was squeezed to a corner sine of 0.146.</p>
       <figure class="wide">
         <div class="frame"><img src="figures/mesh_deform_checks.png" alt="First-cell height drift along the wall for RBF and ELASTIC deformation candidates, and the worst RBF cell"></div>
         <figcaption><b>Figure 5.</b> The two rejected deformation candidates of rime shot 3: height drift, and the worst RBF cell.</figcaption>
       </figure>
-      <p>Figure 6 compares panel 663 (call-out 1) in the rejected RBF mesh and in the remesh that replaced it. RBF squeezed the first cell from 3.14&nbsp;µm to 1.76&nbsp;µm; ELASTIC, not shown, stretched it to 5.08&nbsp;µm. The remesh puts it at 2.91&nbsp;µm, the height for y⁺&nbsp;=&nbsp;1. Its layers also grade smoothly into the core, where the deformed layers are irregular and the triangles beyond them bent.</p>
+      <p>Figure 6 compares the worst panel (call-out 1) in the rejected RBF mesh and in its replacement. RBF squeezed the first cell from 3.14&nbsp;µm to 1.76&nbsp;µm. The remesh puts it at 2.91&nbsp;µm, the height for y⁺&nbsp;=&nbsp;1, and grades its layers smoothly into the core.</p>
       <figure class="wide">
         <div class="frame"><img src="figures/mesh_deform_vs_remesh.png" alt="Near-wall cells of the rejected RBF candidate and the accepted remesh at the same panel"></div>
-        <figcaption><b>Figure 6.</b> The same wall panel in the rejected RBF mesh and in the remesh that replaced it.</figcaption>
+        <figcaption><b>Figure 6.</b> The same wall panel in the rejected RBF mesh and in its replacement.</figcaption>
       </figure>
-      <p>Deformation is not always rejected. After shot 1 of the same run, the RBF candidate passed every check (largest drift 1.17, smallest corner sine 0.298).</p>
+      <p>Deformation is not always rejected: after shot 1 of the same run, the RBF candidate passed every check.</p>
       <details class="history"><summary>Evidence: records and settings</summary>
-        <p>Shot-3 verdicts, from <code>package/results/shot_03/adapt/quality.json</code> of <code>runs/nibi/ms_rg15c</code>: RBF failed on minimum corner sine 0.146 and first-cell height drift 1.79; ELASTIC on drift 1.8. Figures 5 and 6 recompute them from the meshes extracted from the run's return archive, with <code>fluid_remesh.wall_layer_metrics</code> and <code>Mesh.quality</code>: 1.787, 1.802 and 0.146. Shot 1: <code>shot_01/adapt/quality.json</code>. RBF uses compact Wendland C2 functions; the rime campaign's <code>deform.cfg</code> sets a support radius of 0.6&nbsp;m. Structure check: <code>deformed_wall._canonical_deformed_wall()</code>, with a tolerance of 64 machine epsilons times the geometry scale. Quality checks: <code>mesh_adaptation.deformation_checks()</code>.</p>
+        <p>The worst panel is 663; RBF reaches a drift of 1.79 there, ELASTIC 1.80 (shot 3 ends at 430&nbsp;s). Shot-3 verdicts, from <code>package/results/shot_03/adapt/quality.json</code> of <code>runs/nibi/ms_rg15c</code>: RBF failed on minimum corner sine 0.146 and first-cell height drift 1.79; ELASTIC on drift 1.8. Figures 5 and 6 recompute them from the meshes extracted from the run's return archive, with <code>fluid_layers.wall_layer_metrics</code> and <code>Mesh.quality</code>: 1.787, 1.802 and 0.146. Shot 1: <code>shot_01/adapt/quality.json</code> (RBF passed, largest drift 1.17, smallest corner sine 0.298). ELASTIC stretched the worst first cell to 5.08&nbsp;µm. RBF uses compact Wendland C2 functions; the rime campaign's <code>deform.cfg</code> sets a support radius of 0.6&nbsp;m. Structure check: <code>deformed_wall._canonical_deformed_wall()</code>, with a tolerance of 64 machine epsilons times the geometry scale. Quality checks: <code>mesh_adaptation.deformation_checks()</code>.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="remesh">Remeshing with explicit wall layers <span class="level intermediate">Intermediate</span></h2>
-      <p>The alternative is a new mesh. The solver builds it in three parts: the wall, the layers next to it, and a triangular core that fills the rest.</p>
+      <p>The alternative is a new mesh, built in four parts: the wall, the layers next to it, a triangular core that fills the rest, and a clean-up where layers and core meet.</p>
       <h3>1. The wall is kept exactly</h3>
-      <p>Every wall vertex, in order, becomes the innermost ring of the new mesh. After assembly, the solver checks that the new mesh reproduces the input wall exactly, apart from the roundoff of the file format.</p>
+      <p>Every wall vertex, in order, becomes the innermost ring of the new mesh. After assembly, the solver checks that the mesh reproduces the input wall exactly.</p>
       <h3>2. Explicit quadrilateral layers</h3>
-      <p>The solver builds the near-wall layers itself instead of leaving them to Gmsh. It offsets copies of the wall polygon outward, ring by ring, which gives stacks of thin quadrilaterals. The first layer's height comes from the target y⁺ and the <i>largest</i> wall shear of the latest CFD solution:</p>
+      <p>The solver builds the near-wall layers itself, not with Gmsh. From each wall vertex it grows a column of points outward along the bisector of the two panel normals. Joining the columns ring by ring gives stacks of thin quadrilaterals. The first layer's height comes from the target y⁺ and the <i>largest</i> wall shear of the latest CFD solution:</p>
       $$h_1 = \frac{y^+_\text{target}\,\mu}{\rho\,u_\tau},\qquad u_\tau = \sqrt{\max|\tau_w|/\rho}.$$
-      <p>Here \(\mu\) is the dynamic viscosity, \(\rho\) the density and \(\tau_w\) the wall shear stress. Using the largest shear makes the first cell small enough everywhere. The height is clamped between 0.1&nbsp;µm and 100&nbsp;µm.</p>
-      <p>Above the first layer, each layer is at most 1.2 times thicker than the one below. The stack grows until its top layer is about as thick as the local wall spacing. There a layer cell is roughly square, so the hand-over to the core triangles is smooth.</p>
-      <p>Offsets from different parts of the wall can collide, for example in a concave corner or across a narrow gap. The solver limits each stack in four ways:</p>
+      <p>Here \(\mu\) is the dynamic viscosity, \(\rho\) the density and \(\tau_w\) the wall shear stress. Using the largest shear makes the first cell small enough everywhere.</p>
+      <p>Each layer is at most 1.2 times thicker than the one below. The solver fits this ratio for each column so that the top layer is about as thick as the local wall spacing. There a cell is roughly square, and the hand-over to the core is smooth. A column too thin even for equal layers of height \(h_1\) gets equal, thinner layers.</p>
+      <p>Columns from different parts of the wall can collide, as in a concave corner or across a narrow gap, so the solver limits each stack:</p>
+      <div class="table-wrap"><table>
+        <tr><th>Limit</th><th>Where it acts</th></tr>
+        <tr><td>Concave cap</td><td>inside concave turns, where neighbouring columns converge</td></tr>
+        <tr><td>Expansion cap</td><td>where columns diverge, as at a blunt trailing edge: a ring edge may spread by at most three panel lengths</td></tr>
+        <tr><td>Facing walls</td><td>where another part of the wall, or the lip of a slot, faces the vertex: at most 30&nbsp;% of the gap</td></tr>
+        <tr><td>Taper</td><td>between neighbours: stack heights differ by at most a tenth of the panel between them</td></tr>
+        <tr><td>Crossing check</td><td>wherever a ring crosses itself or a corner cell falls below the quality floor: the stack shrinks by 30&nbsp;% and the check repeats</td></tr>
+      </table></div>
+      <p>Two wall shapes also need cells of a different kind (Figure 7):</p>
       <ul>
-        <li>a cap at concave turns;</li>
-        <li>where another part of the wall faces the vertex, at most 30&nbsp;% of the gap;</li>
-        <li>a smoothness limit between neighbouring stacks;</li>
-        <li>a final loop that thins the stack wherever a ring still crosses itself, until every ring is a simple polygon.</li>
+        <li><b>Sharp convex tips</b> (call-out 1). At a tip sharper than about 11.5°, one column would leave two wall corners below the quality floor. So three columns grow from the tip, along each panel normal and the bisector. The first layer there holds triangles.</li>
+        <li><b>Narrow V-notches</b> (call-out 2). A notch narrower than about 23° gets no layers of its own: one triangle fills it, and the layers run across its mouth. Below about 5.7°, no valid cell fits, and the remesh refuses the wall.</li>
       </ul>
-<pre><code class="language-python">layers = 2
-while layers &lt; settings.max_layers and first_height*settings.growth**(layers-1) &lt; desired_top.max():
-    layers += 1
-cap = np.where(rate &lt; 0, .35*lengths/np.maximum(-rate, 1e-30), np.inf)      # concave turns
-clearance = _facing_clearance(surface, direction)                            # facing walls
-thickness = np.minimum(np.minimum(desired, cap), GAP_FRACTION*clearance)
+      <figure>
+        <div class="frame diagram-frame">
+          <svg class="diagram" viewBox="0 0 760 285" role="img" aria-label="Three special cells: a fan of three columns at a sharp ice tip, one triangle filling a narrow notch, and two core triangles recombined into a quadrilateral">
+            <polygon class="d-accent" points="107.0,245.0 120.0,108.0 133.0,245.0"/>
+            <polygon class="d-warm" points="120.0,108.0 104.1,106.5 120.0,92.0"/>
+            <polygon class="d-warm" points="120.0,108.0 120.0,92.0 135.9,106.5"/>
+            <polyline class="d-line" points="91.1,243.5 97.6,175.0 104.1,106.5 120.0,92.0 135.9,106.5 142.4,175.0 148.9,243.5"/>
+            <polyline class="d-line" points="75.1,242.0 81.6,173.5 88.1,105.0 120.0,76.0 151.9,105.0 158.4,173.5 164.9,242.0"/>
+            <polyline class="d-line" points="57.2,240.3 63.7,171.8 70.2,103.3 120.0,58.0 169.8,103.3 176.3,171.8 182.8,240.3"/>
+            <polyline class="d-line" points="37.3,238.4 43.8,169.9 50.3,101.4 120.0,38.0 189.7,101.4 196.2,169.9 202.7,238.4"/>
+            <line class="d-line" x1="107.0" y1="245.0" x2="37.3" y2="238.4"/>
+            <line class="d-line" x1="113.5" y1="176.5" x2="43.8" y2="169.9"/>
+            <line class="d-line" x1="126.5" y1="176.5" x2="196.2" y2="169.9"/>
+            <line class="d-line" x1="133.0" y1="245.0" x2="202.7" y2="238.4"/>
+            <line class="d-line" x1="120.0" y1="108.0" x2="50.3" y2="101.4"/>
+            <line class="d-line" x1="120.0" y1="108.0" x2="120.0" y2="38.0"/>
+            <line class="d-line" x1="120.0" y1="108.0" x2="189.7" y2="101.4"/>
+            <polygon class="d-accent" points="270,150 368,150 380,236 392,150 490,150 490,248 270,248"/>
+            <polygon class="d-warm" points="368.0,150.0 392.0,150.0 380.0,236.0"/>
+            <line class="d-line" x1="270" y1="140.4" x2="490" y2="140.4"/>
+            <line class="d-line" x1="270" y1="130.8" x2="490" y2="130.8"/>
+            <line class="d-line" x1="270" y1="120.0" x2="490" y2="120.0"/>
+            <line class="d-line" x1="270" y1="108.0" x2="490" y2="108.0"/>
+            <line class="d-line" x1="280" y1="150" x2="280" y2="108.0"/>
+            <line class="d-line" x1="324" y1="150" x2="324" y2="108.0"/>
+            <line class="d-line" x1="368" y1="150" x2="368" y2="108.0"/>
+            <line class="d-line" x1="392" y1="150" x2="392" y2="108.0"/>
+            <line class="d-line" x1="436" y1="150" x2="436" y2="108.0"/>
+            <line class="d-line" x1="480" y1="150" x2="480" y2="108.0"/>
+            <polygon class="d-box" points="560.0,140.0 640.0,78.0 720.0,128.0"/>
+            <polygon class="d-box" points="556.0,166.0 724.0,152.0 640.0,222.0"/>
+            <polygon class="d-ok" points="560.0,140.0 720.0,128.0 724.0,152.0 556.0,166.0"/>
+            <line x1="560" y1="140" x2="724" y2="152" style="stroke:var(--warm);stroke-width:1.6;stroke-dasharray:5 4"/>
+            <circle cx="186" cy="40" r="11" style="fill:var(--warm)"/><text x="186" y="45" text-anchor="middle" style="fill:var(--surface);font-weight:700;font-size:13px">1</text>
+            <circle cx="414" cy="205" r="11" style="fill:var(--warm)"/><text x="414" y="210" text-anchor="middle" style="fill:var(--surface);font-weight:700;font-size:13px">2</text>
+            <circle cx="537" cy="153" r="11" style="fill:var(--warm)"/><text x="537" y="158" text-anchor="middle" style="fill:var(--surface);font-weight:700;font-size:13px">3</text>
+            <text class="d-muted" x="300" y="232">ice</text>
+            <text class="d-text" x="120" y="275" text-anchor="middle">tip fan</text>
+            <text class="d-text" x="380" y="275" text-anchor="middle">notch wedge</text>
+            <text class="d-text" x="640" y="275" text-anchor="middle">core quad</text>
+          </svg>
+        </div>
+        <figcaption><b>Figure 7.</b> Special cells at a sharp ice tip, in a narrow notch and in the core.</figcaption>
+      </figure>
+<pre><code class="language-python">cap = np.where(rate &lt; 0, .35*lengths/np.maximum(-rate, 1e-30), np.inf)           # concave turns
+expansion = MAX_PANEL_EXPANSION*lengths / np.maximum(rate, 1e-30)                 # diverging columns
+cap = np.minimum(cap, np.maximum(expansion, first_height*layers))
+clearance = _facing_clearance(surface, direction, coarse_cap, gap_report)       # facing walls
 ...
+thickness = np.minimum(np.minimum(desired, cap), facing_cap)
 while True:
-    thickness, ratio, thin, rings = build(thickness)
-    offenders = _ring_conflicts(rings)
+    thickness = _taper(thickness, lengths)
+    distance, ratio, thin = _layer_distances(thickness, first_height, settings.growth, powers)
+    rings = surface.points[source] + distance[:, source, None]*rays
+    collisions = source[_conflicts(rings)]
+    pinched = _pinched_columns(surface.points, source, rays, rings)
+    offenders = np.union1d(collisions, pinched)
     if not len(offenders):
         break
-    thickness = thickness.copy(); thickness[offenders] *= .7               # thin only where rings meet
+    shrinks += 1
+    if shrinks &gt; 80 or thickness[offenders].max() &lt; 1e-12:
+        raise ValueError('Wall layers cannot be made simple; the wall nearly touches itself')
+    thickness = thickness.copy()
+    thickness[offenders] *= .7
 </code></pre>
-      <div class="code-src">icing/fluid_remesh.py, explicit_layers() (simplified)</div>
-      <p>The final loop thins by 30&nbsp;% only the stacks where rings meet, then rebuilds the rings.</p>
+      <div class="code-src">icing/fluid_layers.py, build_layers() (simplified)</div>
+      <p>The loop thins only the stacks where rings cross or a corner is pinched. After 80 rounds it gives up, and the remesh fails.</p>
       <h3>3. A Gmsh core inside the original outer boundary</h3>
-      <p>Gmsh fills the region between the outermost ring and the original outer boundaries (tunnel walls, inlet and outlet) with triangles. The ring and the outer boundary names are kept. Cell size grows away from the ring at a bounded rate of 1.2, with extra refinement at the trailing edge and in a one-chord near wake. Where neighbouring ring edges differ in length by more than three times, the shorter edge gets its own graded size limit. Otherwise a short ring edge between long ones would meet one large, badly shaped triangle. The joined core and layers must pass the quality checks above.</p>
-      <h3>Before and after</h3>
-      <p>Figure 7 puts the old and the new mesh side by side at the nose, at the end of shot 6. Read it in this order:</p>
-      <ol>
-        <li><b>Left, call-out 1.</b> The old mesh's layers hug the 830&nbsp;s wall. They were right for that wall.</li>
-        <li><b>Left, dashed blue line.</b> The 1030&nbsp;s ice lies 1.7&nbsp;mm upstream, among the core triangles. Every old layer is now inside the ice.</li>
-        <li><b>Right, call-out 2.</b> The new wall is the refined ice wall of 876 vertices, kept exactly. The first layer at the tip is 3.30&nbsp;µm thick. Its height comes from the latest shear, not from the old mesh.</li>
-        <li><b>Right, call-out 3.</b> The outermost of the 33 layers lies 0.74&nbsp;mm from the wall at the tip. Its cells are about as wide as they are tall, and they hand over to triangles of similar size.</li>
-        <li><b>Right, call-out 4.</b> The Gmsh core grows coarser away from the ring.</li>
+      <p>Gmsh fills the region between the outermost ring and the original tunnel boundaries with triangles. Cell size grows away from the ring at a bounded rate, with extra refinement at the trailing edge and in a one-chord near wake. A short ring edge between much longer ones gets its own size limit, so it does not meet one large, poor triangle. If Gmsh crashes on several threads, the solver retries once on one.</p>
+      <h3>4. Where layers meet the core</h3>
+      <p>Three steps clean up the joined mesh, without moving the wall or the outer boundary:</p>
+      <ol class="steps">
+        <li><b>Recombine slivers.</b> Where a core triangle fails the corner floor, as across a narrow slot, the solver deletes its edge with a neighbour (Figure 7, call-out 3). The pair becomes one quadrilateral if all four corners pass. No node moves.</li>
+        <li><b>Grade the core.</b> The solver moves a small patch of core nodes next to the layers. It improves poor corners and control-volume jumps together, since fixing one alone can worsen the other.</li>
+        <li><b>Repair the transition.</b> If no first cell is above twice its target height, a second solve may also move layer nodes, or whole thinned stacks.</li>
       </ol>
-      <p>So the remesh puts the boundary layer back on the real wall, on the refined vertices, with its first cell sized from the latest shear.</p>
+      <p>The last two are optional. Each keeps its result only if it improves the mesh without breaking another check; the repair also needs every control-volume ratio at most 10. Otherwise the mesh stays as it was.</p>
+      <h3>Before and after</h3>
+      <p>Figure 8 shows a real remesh: the nose of a later RG-15 rime run after shot 6. On the left (call-out 1), the old layers hug the 830&nbsp;s wall, while the 1030&nbsp;s ice (dashed) lies up to 1.8&nbsp;mm upstream among the core triangles. On the right, the new layers start on the refined ice wall of 1,050 vertices (call-out 2), at 2.3&nbsp;µm, the height for y⁺&nbsp;=&nbsp;1. The core grows coarser away from them (call-out 3).</p>
       <figure class="wide">
-        <div class="frame"><img src="figures/mesh_remesh_before_after.png" alt="Shot-6 CFD mesh at the RG-15 rime nose before and the explicit-layer remesh after"></div>
-        <figcaption><b>Figure 7.</b> The RG-15 rime mesh at the nose, before and after the shot-6 remesh.</figcaption>
+        <div class="frame"><img src="figures/mesh_remesh_before_after.png" alt="Shot-6 CFD mesh at the RG-15 nose before, and the explicit-layer remesh of the 1030 s ice wall after"></div>
+        <figcaption><b>Figure 8.</b> The RG-15 nose mesh before and after the shot-6 remesh.</figcaption>
       </figure>
-      <p>Figure 8 zooms into the new mesh; each orange box marks the window of the next panel. From the nose, with its layer band (blue) and core (beige), it closes in on the upper flank until the first cells, 3.3&nbsp;µm high, become visible against the wall (call-out 1). The right panel plots the 33 layer heights above that vertex. They grow by about 1.09 per layer, from 3.30&nbsp;µm to 58&nbsp;µm.</p>
-      <p>This stack stops well below its target, the local wall spacing of 199&nbsp;µm (dashed line), because a collision limit capped it. That happened at 532 of the 876 wall vertices. There, the hand-over to the core happens at an aspect ratio above one.</p>
+      <p>Figure 9 zooms in; each orange box marks the next panel's window. The right panel plots three columns. On the smooth wall aft of the ice, layers grow by about 1.2 each, from 2.3&nbsp;µm to 1&nbsp;mm, the local wall spacing. At the tip (call-out 2), a limit stops the stack at 0.14&nbsp;mm. At the flank (call-out 1), every layer is 1.4&nbsp;µm. On this rough nose, 707 of the 1,050 stacks are capped, so their hand-over to the core happens at an aspect ratio above one.</p>
       <figure class="wide">
-        <div class="frame"><img src="figures/mesh_layers_zoom.png" alt="Zoom chain from the nose to the first wall cells of the remeshed fluid mesh, and the layer heights at one vertex"></div>
-        <figcaption><b>Figure 8.</b> Zooming into the shot-6 remesh, down to the first wall cells.</figcaption>
+        <div class="frame"><img src="figures/mesh_layers_zoom.png" alt="Zoom chain from the nose to the first wall cells of the remeshed fluid mesh, and the layer heights of three columns"></div>
+        <figcaption><b>Figure 9.</b> Zooming into the shot-6 remesh, and the layer heights of three columns.</figcaption>
       </figure>
       <div class="table-wrap"><table>
         <tr><th>Shot-6 remesh</th><th>Value</th></tr>
-        <tr><td>Nodes / cells</td><td>243,933 / 456,270</td></tr>
+        <tr><td>Nodes / cells</td><td>265,487 / 491,362</td></tr>
+        <tr><td>Wall layers</td><td>35 (36,750 quadrilaterals)</td></tr>
         <tr><td>Invalid cells</td><td>0</td></tr>
-        <tr><td>Smallest corner sine</td><td>0.290</td></tr>
-        <tr><td>Largest edge aspect ratio</td><td>316</td></tr>
-        <tr><td>First-cell height, min / median / max</td><td>0.20 / 3.30 / 3.39&nbsp;µm (the minimum is at thinned vertices)</td></tr>
+        <tr><td>Smallest corner sine, all cells / wall cells</td><td>0.371 / 0.518</td></tr>
+        <tr><td>Largest edge aspect ratio</td><td>452</td></tr>
+        <tr><td>First-cell height, min / median / max</td><td>0.93 / 2.31 / 3.06&nbsp;µm (the minimum is at thinned stacks)</td></tr>
+        <tr><td>Largest control-volume ratio between neighbours</td><td>9.5</td></tr>
       </table></div>
       <div class="callout why"><div class="callout-title">Why explicit layers</div>
         <p>The layers set the first-cell height, the number the CFD is most sensitive to near the wall, directly from the latest shear. Under deformation that height drifts instead, as the <a href="#lessons">lessons</a> below show.</p></div>
       <details class="history"><summary>Evidence: functions, settings and data</summary>
-        <p>Gmsh's own boundary-layer field is not used: on iced walls it produced self-intersecting wall meshes in this project (Gmsh reported that an edge was not recovered). Functions in <code>icing/fluid_remesh.py</code>: <code>remesh_fluid()</code>, <code>explicit_layers()</code>, <code>first_height_for_yplus</code>, <code>_check_wall</code>, <code>_core_refinement</code>, <code>_refinement_fields</code>; roundoff removal is <code>deformed_wall._canonical_remeshed_wall</code>. Settings: <code>growth</code> 1.2, <code>transition_aspect</code> 1.0, <code>GAP_FRACTION</code> 0.3, <code>core_growth</code> 1.2; the core uses Gmsh's Frontal-Delaunay algorithm (<code>Mesh.Algorithm = 6</code>). Figures 7 and 8 and the table: <code>runs/nibi/ms_rg15c/diagnosis/fixed_replay_wsl/adapt/mesh.su2</code> and <code>quality.json</code>. The review numbers are from the 2026-11-07 audit summarised in <code>docs/MESH_ADAPTATION.md</code> (see <a href="#lessons">Lessons</a>).</p>
+        <p>Gmsh's own boundary-layer field is not used: on iced walls it produced self-intersecting wall meshes in this project (Gmsh reported that an edge was not recovered). Pipeline of <code>fluid_remesh.remesh_fluid()</code>: <code>fluid_layers.build_layers(..., wedges=True)</code>, the Gmsh core (<code>_core_geo</code>, <code>_core_refinement</code>, <code>_refinement_fields</code>, <code>_fine_ring_fields</code>, <code>_mesh_core</code>), <code>core_quads.recombine_slivers</code>, <code>_assemble</code> and <code>require_valid</code>, <code>fluid_grading.grade_core</code>, <code>wall_layer_metrics</code>, <code>fluid_fidelity.improve_transition</code> (only if <code>first_height_max_m</code> ≤ 2&nbsp;\(h_1\)), <code>_check_wall</code>. <code>explicit_layers()</code> is a one-column-per-vertex wrapper of <code>build_layers</code> kept for other callers. The exact-wall check allows only the roundoff of the file format; its removal is <code>deformed_wall._canonical_remeshed_wall</code>.</p>
+        <p>Settings: first height clamped to 0.1-100&nbsp;µm (<code>min_first_height</code>, <code>max_first_height</code>), <code>growth</code> 1.2, <code>max_layers</code> 60, <code>transition_aspect</code> 1.0, <code>core_growth</code> 1.2; <code>GAP_FRACTION</code> 0.3 (<code>_facing_clearance</code>, slot lips <code>_corner_gaps</code>); <code>MAX_PANEL_EXPANSION</code> 3; concave cap 0.35 panel lengths per unit turning rate; <code>_taper</code> 0.1 of the panel length; shrink factor 0.7 for crossings (<code>_conflicts</code>) and pinched corners (<code>_pinched_columns</code>), at most 80 passes; per-column ratio by bisection (<code>_layer_distances</code>). Tip fans (<code>_tip_columns</code>): convex tips with sin(α/2) &lt; <code>MIN_CORNER_SINE</code>. Wedges (<code>_wedge_strip</code>): openings below 2·asin(0.20) ≈ 23.1°, or below 2·asin(0.30) ≈ 34.9° when the longer leg times sin(opening) is at most 2&nbsp;\(h_1\); refusal below asin(0.10) ≈ 5.7°. Recombination threshold: <code>MIN_CORNER_SINE</code> (0.25 inside the transition repair). <code>grade_core</code>: targets sine 0.44 and ratio 9 (equal-share volumes), at most 512 free nodes, only the outermost ring and core nodes move, L-BFGS-B, retried with a collapse guard when the ratio exceeds 10. <code>improve_transition</code>: damped Gauss-Newton on angles, dual-face skew and both volume ratios; caps of 1,800 free nodes, 5,000 for whole thinned stacks and 12,000 for a wide pass; global audit (<code>_audit</code>): sine ≥ 0.20, both ratios ≤ 10, triangle angles ≤ 150°, dual misalignment ≤ 70°, wall-cell sine ≥ 0.30, no first cell above 2&nbsp;\(h_1\) or newly below half of it. Gmsh crash retry: <code>_mesh_core</code> reruns a SIGSEGV once on one thread within the time budget. The core uses Frontal-Delaunay (<code>Mesh.Algorithm = 6</code>).</p>
+        <p>Figures 8, 9 and the table: run <code>runs/nibi/rgd6_density</code> (RG-15 case 3.3 rime on the glaze path with the accretion density model; campaign code ce7b313). "Before" is the campaign's shot-6 CFD mesh <code>results_density/shot_05/adapt/mesh.su2</code>; "after" is the shot-6 end state remeshed locally without CFD by code 7e79ce8 with <code>glaze_campaign.preview_glaze_adaptation</code> (prefer REMESH, controls of package 20261214, Gmsh 4.13.1). Refinement took the wall from 854 to 1,050 vertices, identical to the returned wall; no rescue or fold closure ran. The transition repair moved 7,092 nodes in a wide pass, which is why the last layers of the tip and flank columns in Figure 9 are thicker (heights there are node spacings along each column divided by the miter-ray length, so in units of \(h_1\); the tip's first layer is 2.31&nbsp;µm); grading moved none; no core quad was recombined. The returned campaign mesh on the same wall had a minimum corner sine of 0.371, a largest equal-share ratio of 56.5 and a minimum first-cell height of 0.37&nbsp;µm. In the table, the ratio is 9.50 with equal shares and 9.63 with median duals. Previews of shots 5 and 7 gave 9.40/9.88 and 9.40/9.40, and one recombined quad in shot 5. No tip fan or wedge cell occurred on these walls, so Figure 7 is a schematic. Scripts: <code>_build/fig_mesh_remesh.py</code>; the previews are made by <code>_build/fig_mesh_preview.py</code> (a copy of <code>runs/rgd6_review/preview.py</code>). The review numbers in <a href="#lessons">Lessons</a> are from the 2026-11-07 audit summarised in <code>docs/MESH_ADAPTATION.md</code>.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="decide">Deform or remesh? <span class="level intermediate">Intermediate</span></h2>
-      <p>When does the solver deform, and when does it remesh? Deformation cannot add vertices. So a wall that gained or lost vertices, through refinement or merging, is always remeshed. Otherwise the solver tries the configured SU2_DEF methods in order and keeps the first candidate that passes every check. If none passes, it remeshes. The setting <code>prefer</code> can force either choice.</p>
+      <p>When does the solver deform, and when does it remesh? Deformation cannot add vertices, so a wall that gained or lost vertices is always remeshed. Otherwise the solver tries the configured SU2_DEF methods in order and keeps the first candidate that passes every check. If none passes, it remeshes.</p>
       <figure>
         <div class="frame diagram-frame">
           <svg class="diagram" viewBox="0 0 760 420" role="img" aria-label="Flowchart of the deform-or-remesh decision">
             <defs><marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker></defs>
             <rect class="d-box" x="250" y="10" width="260" height="46" rx="8"/><text class="d-text" x="380" y="38" text-anchor="middle">new ice wall after the shot</text>
-            <rect class="d-accent" x="230" y="80" width="300" height="50" rx="8"/><text class="d-text" x="380" y="102" text-anchor="middle">refine the wall if needed</text><text class="d-muted" x="380" y="120" text-anchor="middle">panel &gt; 2.5 × target, or remeshing</text>
+            <rect class="d-accent" x="230" y="80" width="300" height="50" rx="8"/><text class="d-text" x="380" y="102" text-anchor="middle">refine the wall if needed</text><text class="d-muted" x="380" y="120" text-anchor="middle">over 2.5 × target, narrow gap, or remesh</text>
             <rect class="d-warm" x="230" y="155" width="300" height="46" rx="8"/><text class="d-text" x="380" y="183" text-anchor="middle">wall vertex count changed?</text>
             <rect class="d-accent" x="20" y="240" width="300" height="56" rx="8"/><text class="d-text" x="170" y="263" text-anchor="middle">SU2_DEF: RBF, then ELASTIC</text><text class="d-muted" x="170" y="283" text-anchor="middle">all checks</text>
             <rect class="d-ok" x="20" y="340" width="300" height="56" rx="8"/><text class="d-text" x="170" y="365" text-anchor="middle">DEFORM</text><text class="d-muted" x="170" y="384" text-anchor="middle">values travel with nodes</text>
@@ -285,9 +359,9 @@ while True:
             <line class="d-arrow" x1="320" y1="270" x2="436" y2="320" marker-end="url(#ma)"/><text class="d-muted" x="350" y="322">none passes</text>
           </svg>
         </div>
-        <figcaption><b>Figure 9.</b> How the solver chooses between deforming and remeshing.</figcaption>
+        <figcaption><b>Figure 10.</b> How the solver chooses between deforming and remeshing.</figcaption>
       </figure>
-      <p>A problem with the computing system never changes this path. If the cluster fails to start SU2_DEF, or the job runs out of time, the solver stops with that error instead of counting it as a failed method.</p>
+      <p>A computing failure never changes this path. If the cluster cannot start SU2_DEF, or the job runs out of time, the solver stops instead of counting it as a failed method.</p>
 <pre><code class="language-python">if not wall_changed and adaptation.prefer != 'REMESH':
     for index, method in enumerate(deformation_methods):
         try:
@@ -308,11 +382,11 @@ candidate, quality = remesh_fluid(mesh if outer_boundary is None else outer_boun
                                   root/'remesh', adaptation.remesh_settings, first_height=first)
 </code></pre>
       <div class="code-src">icing/mesh_adaptation.py, update_fluid_mesh() (simplified)</div>
-      <p>The excerpt is the left branch of Figure 9: each rejected candidate is recorded with its reasons before the loop moves on.</p>
-      <p>Why prefer deformation at all? Building a mesh takes seconds, against hours of CFD per shot. The real cost of a new mesh is that the flow has to settle again: after a remesh, the residuals jump by about three orders of magnitude and the drag wobbles by about 10&nbsp;%. So the policy is:</p>
+      <p>The excerpt is the left branch of Figure 10: each rejected candidate is recorded with its reasons.</p>
+      <p>Why prefer deformation at all? Building a mesh takes about a minute, against hours of CFD per shot. The real cost of a new mesh is that the flow must settle again: the residuals jump by about three orders of magnitude and the drag wobbles by about 10&nbsp;%. So the policy is:</p>
       <ul>
         <li>deform whenever the deformed mesh passes the accuracy checks;</li>
-        <li>do not remesh only to refine the wall: a panel above 1.5 times its target waits until it reaches the hard limit of 2.5;</li>
+        <li>do not remesh only to refine the wall: a panel above 1.5 times its target waits until it reaches the hard limit of 2.5, unless it faces a much finer wall across a narrow gap;</li>
         <li>when the wall lost vertices during the shot and must be remeshed anyway, refine in the same remesh.</li>
       </ul>
       <p>The table shows what happened in an earlier RG-15 rime run, shot by shot. Deformation passed once, after the 30&nbsp;s first shot; after that the wall needed new vertices every time.</p>
@@ -327,13 +401,13 @@ candidate, quality = remesh_fluid(mesh if outer_boundary is None else outer_boun
       </table></div>
       <p>A glaze run for case 3.2 shows the same pattern. On the glaze path, filling small pockets during a shot also removes wall vertices, and such a wall is always remeshed.</p>
       <details class="history"><summary>Evidence: records and costs</summary>
-        <p>The choice is <code>mesh_adaptation.update_fluid_mesh()</code>; <code>prefer</code> takes <code>AUTO</code>, <code>REMESH</code> or <code>DEFORM</code>. A <code>LaunchFailure</code> (the scheduler started no task) or an exhausted wall time is re-raised, never counted as a failed method. Costs and the re-settling figures are from <code>docs/MESH_ADAPTATION.md</code>. On the cold path, deferral is decided in <code>nodal_coupling._adapt_meshes</code> (<code>split_ratio</code>, <code>max_length_ratio</code>). Rime table: per-shot <code>adapt/quality.json</code> of <code>runs/nibi/ms_rg15c</code> (a cold nodal path campaign) from the return archive; shot 6 is the offline replay. On the glaze path the deferral is decided in <code>glaze_campaign._refine_glaze_wall</code>: refine only when a panel passes the hard limit or the wall is remeshed anyway (<code>prefer</code> = <code>REMESH</code>, set when merging or a rescue removed vertices); deformation is tried only on an unchanged wall. Glaze: run <code>glz81_32</code>, refinements 890 → 913, 905 → 947, 929 → 996 and 956 → 1,067 vertices.</p>
+        <p>The choice is <code>mesh_adaptation.update_fluid_mesh()</code>; the setting <code>prefer</code> can force either choice and takes <code>AUTO</code>, <code>REMESH</code> or <code>DEFORM</code>. A <code>LaunchFailure</code> (the scheduler started no task) or an exhausted wall time is re-raised, never counted as a failed method. Costs and the re-settling figures are from <code>docs/MESH_ADAPTATION.md</code>. On the cold path, deferral is decided in <code>nodal_coupling._adapt_meshes</code> (<code>split_ratio</code>, <code>max_length_ratio</code>). Rime table: per-shot <code>adapt/quality.json</code> of <code>runs/nibi/ms_rg15c</code> (a cold nodal path campaign) from the return archive; shot 6 is the offline replay. Both paths share the deferral rule <code>wall_refinement.refinement_status</code>, in which a gap-alignment split (<code>facing_panel_splits</code>) counts as urgent. On the glaze path the deferral is decided in <code>glaze_campaign._refine_glaze_wall</code>: refine only when the status is urgent or the wall is remeshed anyway (<code>prefer</code> = <code>REMESH</code>, set when merging or a rescue removed vertices); deformation is tried only on an unchanged wall. Glaze: run <code>glz81_32</code>, refinements 890 → 913, 905 → 947, 929 → 996 and 956 → 1,067 vertices.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="warm">Carrying the flow across: warm starts <span class="level advanced">Advanced</span></h2>
-      <p>How does the next CFD run start? The previous shot's converged solution is a much better start than a uniform free stream, so the solver interpolates it onto the new mesh. Away from the wall, each new node takes the value interpolated inside the old cell that contains it.</p>
-      <p>Near the wall, that would be wrong. The wall has moved outward by a gap \(g\) that is comparable to the boundary-layer thickness. Plain interpolation would therefore put the fast flow from the middle of the old boundary layer right at the new wall. The default <b>wall-relative</b> mapping avoids this (Figure 10). A node at distance \(d\) from the new wall samples the old solution at the same distance \(d\) from the old wall. Its velocity is rotated by the change in wall direction. Further out, the mapping blends back into plain interpolation with the weight</p>
+      <p>How does the next CFD run start? The previous shot's solution is a much better start than a uniform free stream, so the solver interpolates it onto the new mesh. Away from the wall, each new node takes the value inside the old cell that contains it.</p>
+      <p>Near the wall, that would be wrong. The wall has moved outward by a gap \(g\) comparable to the boundary-layer thickness, so plain interpolation would put fast flow from the old boundary layer right at the new wall. The default <b>wall-relative</b> mapping avoids this (Figure 11). A node at distance \(d\) from the new wall samples the old solution at the same distance \(d\) from the old wall. Its velocity is rotated by the change in wall direction. Further out, the mapping blends back into plain interpolation with the weight</p>
       $$w = \operatorname{clip}\!\Big(\frac{4g-d}{2g},\,0,\,1\Big).$$
       <p>The weight is 1 up to \(d = 2g\) and 0 beyond \(d = 4g\). On the new wall, velocity and turbulent kinetic energy take their no-slip values. New nodes outside the old domain, where ice has receded, take the value of the nearest old node.</p>
       <figure>
@@ -369,9 +443,9 @@ candidate, quality = remesh_fluid(mesh if outer_boundary is None else outer_boun
             <text class="d-muted" x="564" y="268">old wall</text>
           </svg>
         </div>
-        <figcaption><b>Figure 10.</b> Wall-relative mapping: a node near the new wall samples the old flow at the same wall distance.</figcaption>
+        <figcaption><b>Figure 11.</b> Wall-relative mapping: a node near the new wall samples the old flow at the same wall distance.</figcaption>
       </figure>
-      <p>In Figure 10, the ice has grown leftward from the old wall (dashed) to the new wall. The node's sample point lies at the same \(d\) from the old wall. Close to the wall, that point lies inside what is now ice, where the old solution still has its boundary-layer shape. In the green band the node takes the sampled value; in the orange band it blends towards plain interpolation.</p>
+      <p>In Figure 11, the ice has grown leftward from the old wall (dashed) to the new wall. The sample point lies inside what is now ice, where the old solution still has its boundary-layer shape. In the green band the node takes the sampled value; in the orange band it blends.</p>
 <pre><code class="language-python">foot, distance, n_new = _wall_frame(new_wall, target.points)   # nearest point on the new wall
 old_foot, gap, _ = _wall_frame(old_wall, foot)                    # and on the old wall: the gap g
 weight = np.clip((4*gap - distance)/np.maximum(2*gap, 1e-300), 0., 1.)
@@ -379,21 +453,21 @@ shifted, _ = sample(old_foot[near] + distance[near, None]*n_old[near])   # same 
 new[near, 2:] = w*shifted + (1 - w)*direct[near]
 </code></pre>
       <div class="code-src">icing/su2_warm_start.py, map_restart_to_mesh() (simplified)</div>
-      <p>The excerpt follows the figure: find the nearest point on the new wall, measure the gap there, sample at the same distance from the old wall, and blend. In the shot-6 replay, 12,266 of 243,933 nodes were mapped this way, across gaps of up to 1.75&nbsp;mm.</p>
-      <p>Short SU2 runs measured what the mapping is worth on the 830&nbsp;s to 1030&nbsp;s shape change. They were capped at 1,500 iterations, so they are integration checks, not converged results. The table gives the error in wall heat flux against the converged shot-7 solution:</p>
+      <p>The excerpt follows the figure step by step. In the rime shot-6 replay, 12,266 of 243,933 nodes were mapped this way, across gaps of up to 1.75&nbsp;mm.</p>
+      <p>Short SU2 runs of 1,500 iterations, integration checks rather than converged results, measured what the mapping is worth on the rime run's shot-6 shape change. The table gives the error in wall heat flux against the converged shot-7 solution:</p>
       <div class="table-wrap"><table>
         <tr><th>Mapping</th><th>Integrated heat flux, it. 1</th><th>Nose heat flux, it. 1</th><th>Integrated, it. 1500</th><th>Nose, it. 1500</th></tr>
         <tr><td>Plain interpolation</td><td>4452 %</td><td>22190 %</td><td>298 %</td><td>1442 %</td></tr>
         <tr><td>Wall-relative (default)</td><td>4.9 %</td><td>28 %</td><td>5.8 %</td><td>29 %</td></tr>
       </table></div>
-      <p>Plain interpolation starts thousands of percent off and is still hundreds of percent off after 1,500 iterations. The wall-relative mapping starts within 5&nbsp;% on the integrated heat flux. The design note attributes the remaining error, about 30&nbsp;% at the nose, to the flow's real adjustment to the new ice shape. A warm start changes only the initial guess: the same convergence checks decide acceptance, and a warm start that fails them is retried once from a cold start.</p>
+      <p>Plain interpolation is still hundreds of percent off after 1,500 iterations. The wall-relative mapping starts within 5&nbsp;% on the integrated heat flux; the remaining 30&nbsp;% at the nose is attributed to the flow's real adjustment to the new shape. A warm start changes only the initial guess: the same convergence checks decide acceptance, and a failed warm start is retried once from a cold start.</p>
       <details class="history"><summary>Evidence: mapping report and probes</summary>
         <p>Mapping: <code>su2_warm_start.map_restart_to_mesh()</code> (any mesh, wall-relative) and <code>map_steady_restart</code> (deformed meshes); it reads the SU2 binary restart. Shot-6 report: <code>runs/nibi/ms_rg15c/diagnosis/fixed_replay_wsl/warm_next/report.json</code>. The heat-flux probes (1,500-iteration SU2 runs, 2026-11-07) and the attribution of the remaining error are in <code>docs/MESH_ADAPTATION.md</code>, which also documents the cold-start retry.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="lessons">Lessons from the seven-shot campaign <span class="level advanced">Advanced</span></h2>
-      <p>Why does the solver need all these checks? Most of this page exists because of a review of the first seven-shot RG-15 rime campaign. The table shows how its CFD meshes degraded from shot to shot.</p>
+      <p>Why does the solver need all these checks? Most of this page answers a review of the first seven-shot RG-15 rime campaign, whose CFD meshes degraded from shot to shot.</p>
       <div class="table-wrap"><table>
         <tr><th>CFD mesh</th><th>Max nose panel (mm)</th><th>Max turn (°)</th><th>Nose first-cell height min / median / max (µm)</th><th>Min corner sine</th><th>y⁺ max</th></tr>
         <tr><td>Shot 1 clean</td><td>1.035</td><td>10.2</td><td>46 / 54 / 59</td><td>0.760</td><td>11.7</td></tr>
@@ -403,10 +477,10 @@ new[near, 2:] = w*shifted + (1 - w)*direct[near]
         <tr><td>Shot 7 rebuilt</td><td>3.127</td><td>37.2</td><td>0.5 / 0.5 / 0.53</td><td>0.154</td><td>0.12</td></tr>
         <tr><td>Final 1200 s wall</td><td>4.026</td><td>75.6</td><td>–</td><td>–</td><td>–</td></tr>
       </table></div>
-      <p>Four lessons from it shaped the current design:</p>
+      <p>Four lessons shaped the design:</p>
       <ol>
         <li><b>The wall was never refined.</b> Every shot kept the 666 vertices of the clean wall, and the nose panels stretched 17-fold. Wall refinement is the answer.</li>
-        <li><b>Deformation slowly spoiled the near-wall mesh.</b> An RBF radius of two chords spread the nose motion into the wake. The y⁺ rose shot by shot, and one wake cell collapsed to a corner sine of 0.0136. The validator of the time checked only areas, so it accepted that cell, which corrupted shot 6. The corner-sine floor and the y⁺ and drift checks are the answer.</li>
+        <li><b>Deformation slowly spoiled the near-wall mesh.</b> An RBF radius of two chords spread the nose motion into the wake. The y⁺ rose shot by shot, and one wake cell collapsed to a corner sine of 0.0136 that an area check accepted. The corner-sine floor and the y⁺ and drift checks are the answer.</li>
         <li><b>The first repair went too far.</b> Layers fixed at 0.5&nbsp;µm gave y⁺ of about 0.1 and aspect ratios up to 5,950. Layers are sized from y⁺&nbsp;=&nbsp;1 and hand over to the core at an aspect ratio of about one.</li>
         <li><b>Remeshing lost the warm start.</b> The rebuilt shots needed cold starts of 330,000 to 370,000 iterations. The wall-relative mapping is the answer.</li>
       </ol>
@@ -416,7 +490,7 @@ new[near, 2:] = w*shifted + (1 - w)*direct[near]
 
       <!-- ============================================================ -->
       <h2 id="failure">Failure policy and known limits <span class="level advanced">Advanced</span></h2>
-      <p>What happens when a mesh step fails? That depends on what the failure means, and the two ice paths differ. The cold nodal path is strict; the table lists its cases.</p>
+      <p>What happens when a mesh step fails? The two ice paths differ. The cold nodal path is strict; the table lists its cases.</p>
       <div class="table-wrap"><table>
         <tr><th>Situation</th><th>Result</th></tr>
         <tr><td>No panel over 1.5 × target</td><td>nothing to do</td></tr>
@@ -428,46 +502,50 @@ new[near, 2:] = w*shifted + (1 - w)*direct[near]
         <tr><td>A wall-point merge would fold cells or cannot be fed</td><td>that merge is skipped and recorded; the step continues</td></tr>
         <tr><td>No deformation candidate passes and remeshing is disabled</td><td>an error from the mesh update; the step loop records it and retries the step with half the duration</td></tr>
       </table></div>
-      <p>A failed wall refinement stops the step outright. The solver does not retry it with a shorter growth step, because such a failure points to a problem in the geometry or the code. A smaller step would not fix it.</p>
+      <p>A failed wall refinement stops the step outright. A shorter growth step would not fix it, because such a failure points to a problem in the geometry or the code.</p>
       <h3>The glaze path: rescuing a wall that cannot be meshed</h3>
-      <p>The glaze path, which every campaign uses, is more forgiving. A failed refinement leaves the ice state unchanged and is only reported. But the shot-end wall can also be impossible to mesh. A corner may be so sharp that no air cell beside it can pass the corner-sine floor, or the remesh may be refused. The solver then rescues the wall in up to three rounds:</p>
+      <p>The glaze path, used by every campaign, is more forgiving: a failed refinement only leaves the ice state unchanged. But the shot-end wall can also be impossible to mesh, at a corner too sharp for any valid cell or through a refused remesh. If the package enables the closure of tiny folds (see <a href="glaze.html#crevice">Glaze</a>), the solver first tries it at the failing corner. Otherwise it rescues the wall in up to three rounds:</p>
       <ol class="steps">
-        <li><b>Clean up below a size floor.</b> It goes back to the unrefined wall and applies the growth step's own merge rules: it fills tiny pockets, seals closed crevices and removes shallow notches (see <a href="growth.html#pockets">Concave pockets</a>). Each change conserves mass and energy exactly and removes only structure smaller than the floor.</li>
+        <li><b>Clean up below a size floor.</b> On the unrefined wall, it applies the growth step's merge rules: it fills tiny pockets, seals closed crevices and removes shallow notches (see <a href="growth.html#pockets">Concave pockets</a>). Each change conserves mass and energy.</li>
         <li><b>Refine and mesh again.</b> The cleaned wall is refined and remeshed as usual.</li>
         <li><b>Widen the floor.</b> If the mesh still fails, or the clean-up changed nothing near the failing cell, the next round doubles the floor, up to four times its starting value.</li>
       </ol>
-      <p>If all three rounds fail, the shot end stops and the last valid state is kept. Each rescue works on the unrefined wall, and only the rescued wall is refined. Cleaning up a wall that is already refined can leave a sliver that no fill can close.</p>
+      <p>If all three rounds fail, the shot end stops and the last valid state is kept. Each rescue works on the unrefined wall, because cleaning up a refined wall can leave a sliver that no fill can close.</p>
       <div class="callout limits"><div class="callout-title">Known limits</div>
         <ul>
-          <li><b>Outer boundary refined again on every remesh.</b> A remesh takes the outer boundary from the mesh it is given and may split its edges. Remeshing a remesh therefore refines the outer boundary again. In an RG-15 pilot, the node count grew from 107,000 to 210,000 to 305,000 this way. Rime and glaze campaigns avoid it by always passing the original tunnel mesh, but the <code>run-nodal</code> command still passes the current mesh.</li>
-          <li>The remesher cannot keep a narrow air pocket in the ice with cells of its own; its layer stacks are capped in narrow gaps. A mesh that keeps such pockets exactly, on cut Cartesian cells, exists only as a research prototype outside the solver.</li>
+          <li><b>Outer boundary refined again on every remesh.</b> A remesh takes the outer boundary from the mesh it is given and may split its edges, so remeshing a remesh refines it again. In an RG-15 pilot, the node count nearly tripled in two steps. Campaigns pass the original tunnel mesh; the <code>run-nodal</code> command passes the current one.</li>
+          <li><b>Narrow pockets get few cells.</b> One triangle fills a sharp notch, and thin layers fill a narrow slot, so the flow inside is not resolved. A mesh that resolves such pockets, on cut Cartesian cells, exists only as a research prototype outside the solver.</li>
+          <li><b>First cells can be far thinner than their target</b> in near-contact gaps, down to 0.08&nbsp;µm on one real wall. Their effect on the local heat flux is not measured.</li>
+          <li><b>Large control-volume jumps can remain at features</b>, because the repairs give up rather than break another check. Remeshes of four late RG-15 walls reach ratios of 44 to 61. One campaign mesh reached 150 at a notch, and the next CFD run needed about 32&nbsp;% more iterations.</li>
           <li>Remeshing supports unstructured 2D meshes of triangles and quadrilaterals only.</li>
-          <li>Each remesh changes the discretisation. How heat transfer and collection depend on the grid, remeshed against deformed, is still a planned user-run study. Nothing on this page is a converged CFD validation.</li>
+          <li>Each remesh changes the discretisation. How heat transfer and collection depend on the grid is still a planned user-run study. Nothing on this page is a CFD validation.</li>
           <li>The cavity temperature transfer can smooth local gradients. It conserves energy and stays within bounds, but it is not exact interpolation.</li>
-          <li>Capped layer stacks (Figure 8) hand over to the core at an aspect ratio above one. Nobody has yet studied the effect on the CFD separately.</li>
+          <li><b>Benchmarks are numerical.</b> Local benchmarks test the mesher on synthetic crevices, notches and spikes, and on a laminar heated cylinder. The cylinder showed the wake refinement too short; separated flow behind a horn gets none. None isolates the effect of capped stacks.</li>
         </ul></div>
       <details class="history"><summary>Evidence: sources for the failure table</summary>
-        <p>The table follows <code>docs/MESH_ADAPTATION.md</code>. The error is <code>WallRefinementError</code>; its docstring says callers must not retry it by halving the growth step. The last row is a <code>RuntimeError</code> from <code>update_fluid_mesh</code>; <code>nodal_coupling</code> halves the step for any mesh-update failure other than <code>WallRefinementError</code>. Outer boundary: <code>update_fluid_mesh(outer_boundary=...)</code> fixes it; <code>icing.campaign</code> and <code>glaze_campaign.run_glaze_adaptation</code> pass the original mesh, <code>nodal_coupling._adapt_meshes</code> is called without it; in the pilot, outer edges went 1,306 → 1,812 → 2,715. Cavity transfer: <code>docs/SOLID_REMESH_TRANSFER.md</code>. Glaze rescue: <code>glaze_campaign._fluid_mesh_with_rescue</code> and <code>_rescue_shot_wall</code>, which call <code>front_merging.merge_converging_front</code> with <code>shallow_notch_removal</code> on and a floor of <code>RESCUE_FLOOR_FACTORS</code> = (1, 2, 4) times the package floor (else the 10&nbsp;µm wall minimum). A corner counts as unmeshable when its fluid wedge is below asin(<code>MIN_CORNER_SINE</code>) (<code>_wall_meshable</code>); a remesh refusal carries the site of its worst cell, and a round whose fill removed no vertex near that site does not count as reaching it (<code>_reaches</code>). The rescue rounds and their floor came from earlier glaze failures (GLAZE_ROBUSTNESS R44-R45). The check that a round acts near the failure came from glz85_32: its last adaptation, after three days, was refused at one core triangle on a shallow notch, which two rescues filling pockets 1-4&nbsp;mm away did not touch (R48; docs/NIBI_RETURN_2026-11-19_GLAZE.md). Pocket prototype: <code>tools/pocket_mesh.py</code>, <code>docs/REMESH_RESEARCH.md</code>.</p>
+        <p>The table follows <code>docs/MESH_ADAPTATION.md</code>. The error is <code>WallRefinementError</code>; its docstring says callers must not retry it by halving the growth step. The last row is a <code>RuntimeError</code> from <code>update_fluid_mesh</code>; <code>nodal_coupling</code> halves the step for any mesh-update failure other than <code>WallRefinementError</code>. Outer boundary: <code>update_fluid_mesh(outer_boundary=...)</code> fixes it; <code>icing.campaign</code> and <code>glaze_campaign.run_glaze_adaptation</code> pass the original mesh, <code>nodal_coupling._adapt_meshes</code> is called without it; in the pilot, nodes went 107,000 → 210,000 → 305,000 and outer edges 1,306 → 1,812 → 2,715. Cavity transfer: <code>docs/SOLID_REMESH_TRANSFER.md</code>. Glaze rescue: <code>glaze_campaign._fluid_mesh_with_rescue</code> and <code>_rescue_shot_wall</code>, which call <code>front_merging.merge_converging_front</code> with <code>shallow_notch_removal</code> on and a floor of <code>RESCUE_FLOOR_FACTORS</code> = (1, 2, 4) times the package floor (else the 10&nbsp;µm wall minimum). A corner counts as unmeshable when its fluid wedge is below asin(<code>MIN_CORNER_SINE</code>) (<code>_wall_meshable</code>); a remesh refusal carries the site of its worst cell, and a round whose fill removed no vertex near that site does not count as reaching it (<code>_reaches</code>). The rescue rounds and their floor came from earlier glaze failures (GLAZE_ROBUSTNESS R44-R45). The check that a round acts near the failure came from glz85_32: its last adaptation, after three days, was refused at one core triangle on a shallow notch, which two rescues filling pockets 1-4&nbsp;mm away did not touch (R48; docs/NIBI_RETURN_2026-11-19_GLAZE.md). Pocket prototype: <code>tools/pocket_mesh.py</code>, <code>docs/REMESH_RESEARCH.md</code>.</p>
+        <p>Fold-closure preflight: in <code>_fluid_mesh_with_rescue</code>, only when the package sets <code>front_merging.micro_fold_scale_m</code> (default 0; 25&nbsp;µm in the RG-15 3.3 density packages) and the unrefined wall fails <code>_wall_meshable</code>; it calls <code>_rescue_shot_wall(..., only_micro_fold_at=vertex)</code> with the package's own merge controls, and the widened rescue rounds then run with the fold closure off.</p>
+        <p>Limits. Previews by code 7e79ce8 for this page (<code>_build/fig_mesh_preview.py</code>, no CFD) of the late returned walls rgd5_density shots 5-7 and rgd4_density shot 6 gave largest equal-share ratios of 60.6, 49.2, 44.1 and 51.5, minimum first-cell heights of 0.26, 0.30, 0.20 and 0.082&nbsp;µm, and minimum corner sines of 0.29-0.37; the transition repair ran (every first height within 2&nbsp;\(h_1\), wall-cell sines above 0.30) but kept no result, either because no trial passed or because the patch exceeded its node cap, and grading moved no node. The same walls remeshed by ce7b313 in the rgd6_density preflight gave 44-91 and 82&nbsp;nm on rgd4 shot 6 (504&nbsp;nm by 5bf4f46; PHYSICS_REVIEW.md, 2026-12-14 entry). On the rgd6_density walls themselves the repairs succeed: local replays of all seven shot ends by code containing 0accf3d and f3ba465 gave equal-share ratios of 9.0-9.5, median-dual ratios of 9.4-9.9 and minimum first-cell heights of 0.77-3.1&nbsp;µm (docs/NIBI_RETURN_2026-12-17_RG15_DENSITY_MESHER.md §6-7; shots 5-7 reproduced at 7e79ce8 for this page). The 150 is the returned rgd6_density shot-5 mesh (campaign code ce7b313), at a 0.11&nbsp;µm edge in a 55° V-notch; shot 6 then took 82,000 CFD iterations against 62,000 in the companion run rgd5_density on 5bf4f46, a likely but unproven cause (same document §2-4). No campaign has run 7e79ce8, and the effect of these jumps and thin cells on CFD convergence, wall heat flux and ice shape is unmeasured. Benchmarks: docs/MESH_BENCHMARKS.md (robustness ladders A1/A2; B1 heated cylinder at Re = 40, SU2 8.4.0: recirculation length 1.99&nbsp;D against 2.10-2.45, 2.19&nbsp;D with a 4&nbsp;D refined wake); all of it is numerical verification, not icing validation.</p>
       </details>
 
       <!-- ============================================================ -->
       <h2 id="shot6">Case study: the shot-6 cavity fix <span class="level advanced">Advanced</span></h2>
-      <p>Why does the cold path's shallow cavity include the triangle that owns each split panel, however deep? Because one deep triangle once stopped the RG-15 rime run at 1030&nbsp;s, in the wall refinement before shot 7. That triangle reached 98.7&nbsp;µm into the ice, deeper than the cavity's 66.6&nbsp;µm, so it was left out. Gmsh never received the split point on its panel, and the audit of the solid boundary correctly rejected the result. The glaze path rebuilds whole pieces of ice, so it always includes such a triangle.</p>
-      <p>Figure 11 shows that panel over the old ice triangles (dotted grey). On the left, the cluster's cavity stops short of the panel, and the split point (open circle) is missing, the only one of 103. On the right, the fixed cavity includes the long triangle that owns the panel, so the split point lies on its boundary and the panel is replaced by its two halves.</p>
+      <p>Why does the cold path's shallow cavity include the triangle that owns each split panel, however deep? Because one deep triangle, reaching below the cavity, once stopped the RG-15 rime run: Gmsh never received the split point on its panel, and the boundary audit rejected the result. The glaze path rebuilds whole pieces of ice, so it always includes such a triangle.</p>
+      <p>In Figure 12, the old cavity (left) stops short of the panel and lacks the split point (open circle); the fixed cavity (right) includes the owning triangle.</p>
       <figure class="wide">
         <div class="frame"><img src="figures/mesh_cavity_fix.png" alt="The cluster cavity without the requested split point and the fixed cavity including the owning triangle"></div>
-        <figcaption><b>Figure 11.</b> The panel where shot 6 failed, in the original cavity and in the fixed one.</figcaption>
+        <figcaption><b>Figure 12.</b> The panel where shot 6 failed, in the original cavity and in the fixed one.</figcaption>
       </figure>
-      <p>The fix is two lines in the cavity selection, plus a check before Gmsh runs:</p>
+      <p>The fix is in the cavity selection:</p>
 <pre><code class="language-python">candidates = np.flatnonzero(np.all(near[tri], axis=1))
 candidates = candidates[_ice_mask(pts, tri[candidates], base)]
 region = set(candidates.tolist())
 region.update(wall_triangles)          # the triangle owning every split panel, however deep
 </code></pre>
       <div class="code-src">icing/wall_refinement.py, select_cavity() (simplified)</div>
-      <p>The last line adds the owning triangle of every split panel. An offline replay from the saved 1030&nbsp;s state then completed the refinement and the remesh without running SU2. Figures 3, 4, 7 and 8 come from this replay.</p>
+      <p>The last line adds the owning triangle of every split panel. An offline replay from the saved state then completed the refinement without SU2; Figures 3 and 4 come from it.</p>
       <details class="history"><summary>Evidence: the run and the replay</summary>
-        <p>Run <code>ms_rg15c</code> (Nibi job 27435271, commit 65ed532), 0.163189&nbsp;kg/m at 1030&nbsp;s. The failing panel is panel 670 at x ≈ 1.48&nbsp;mm, y ≈ 3.65&nbsp;mm. Diagnosis: <code>docs/PHYSICS_REVIEW.md</code>, entry of 2026-11-17 on the RG-15 rime shot-6 solid refinement. Figure 11 data: <code>package/results/shot_06/adapt/wall_refinement_00/cavity.su2</code> (cluster) and <code>diagnosis/fixed_replay_wsl/adapt/wall_refinement_00/cavity.su2</code> (fixed). The replay used Gmsh 4.13.1: 773 → 876 wall vertices, longest eligible panel 1.49 × target, energy residual 7.3 × 10⁻¹¹&nbsp;J/m, fluid remesh of 456,270 cells with no invalid cell and minimum corner sine 0.290.</p>
+        <p>Run <code>ms_rg15c</code> (Nibi job 27435271, commit 65ed532), 0.163189&nbsp;kg/m at 1030&nbsp;s. The owning triangle reached 98.7&nbsp;µm into the ice, the cavity 66.6&nbsp;µm. The failing panel is panel 670 at x ≈ 1.48&nbsp;mm, y ≈ 3.65&nbsp;mm. Diagnosis: <code>docs/PHYSICS_REVIEW.md</code>, entry of 2026-11-17 on the RG-15 rime shot-6 solid refinement. The missing point was the only one of 103 requested; the old ice triangles are drawn dotted grey. Figure 12 data: <code>package/results/shot_06/adapt/wall_refinement_00/cavity.su2</code> (cluster) and <code>diagnosis/fixed_replay_wsl/adapt/wall_refinement_00/cavity.su2</code> (fixed). The replay used Gmsh 4.13.1: 773 → 876 wall vertices, longest eligible panel 1.49 × target, energy residual 7.3 × 10⁻¹¹&nbsp;J/m, fluid remesh of 456,270 cells with no invalid cell and minimum corner sine 0.290.</p>
       </details>
 
       <!-- ============================================================ -->
@@ -475,17 +553,20 @@ region.update(wall_triangles)          # the triangle owning every split panel, 
       <div class="callout code"><div class="callout-title">Where it lives</div><div>
         <ul>
           <li><code>icing/mesh.py</code>: <code>Mesh</code> (SU2 reader/writer, <code>surface</code>, <code>cell_metrics</code>, <code>quality</code>, <code>require_valid</code>, <code>topology</code>).</li>
-          <li><code>icing/ice_mesh_quality.py</code>: <code>ice_quality</code>, <code>restore_ice_shape</code> (Delaunay flips of the ice conduction mesh).</li>
-          <li><code>icing/wall_resolution.py</code>: <code>WallResolution</code> settings, <code>target_spacing</code>, <code>grade</code>, <code>refine_wall</code>, <code>resolution_report</code>.</li>
-          <li><code>icing/wall_refinement.py</code>: <code>wall_status</code>, <code>refine_nodal_wall</code>, <code>select_cavity</code>, <code>remesh_cavity</code> (<code>CAVITY_ALGORITHMS</code>), <code>_cavity_transfer</code>, <code>WallRefinementError</code>.</li>
+          <li><code>icing/ice_mesh_quality.py</code>: <code>ice_quality</code>, <code>restore_ice_shape</code> (flips and vertex removal in the ice conduction mesh).</li>
+          <li><code>icing/ice_refinement.py</code>: <code>clear_stacked_tips</code>, <code>refine_obtuse</code> (joint removal and conforming cuts of flat ice triangles).</li>
+          <li><code>icing/wall_resolution.py</code>: <code>WallResolution</code> settings, <code>target_spacing</code>, <code>grade</code>, <code>refine_wall</code>, <code>facing_panel_splits</code>, <code>_split_notch_legs</code>, <code>resolution_report</code>.</li>
+          <li><code>icing/wall_refinement.py</code>: <code>wall_status</code>, <code>refinement_status</code>, <code>adapt_surface</code>, <code>refine_nodal_wall</code>, <code>select_cavity</code>, <code>remesh_cavity</code> (<code>CAVITY_ALGORITHMS</code>, <code>_repair_flat_caps</code>), <code>_cavity_transfer</code>, <code>WallRefinementError</code>.</li>
           <li><code>icing/coupled_wall_refinement.py</code> (<code>refine_coupled_wall</code>) and <code>icing/coupled_solid_remesh.py</code>: refinement of the glaze coupled history and its phase columns.</li>
           <li><code>icing/deformed_wall.py</code>: <code>_canonical_deformed_wall</code>, <code>_canonical_remeshed_wall</code>.</li>
-          <li><code>icing/fluid_remesh.py</code>: <code>FluidRemeshSettings</code>, <code>first_height_for_yplus</code>, <code>explicit_layers</code>, <code>remesh_fluid</code>, <code>wall_layer_metrics</code>.</li>
+          <li><code>icing/fluid_remesh.py</code>: <code>FluidRemeshSettings</code>, <code>first_height_for_yplus</code>, <code>remesh_fluid</code> (Gmsh core, assembly, exact-wall check).</li>
+          <li><code>icing/fluid_layers.py</code>: <code>build_layers</code> (tip fans, notch wedges, stack limits), <code>explicit_layers</code>, <code>wall_layer_metrics</code>.</li>
+          <li><code>icing/core_quads.py</code> (<code>recombine_slivers</code>), <code>icing/fluid_grading.py</code> (<code>grade_core</code>) and <code>icing/fluid_fidelity.py</code> (<code>improve_transition</code>): clean-up where layers meet the core.</li>
           <li><code>icing/mesh_adaptation.py</code>: <code>MeshAdaptation</code>, <code>deformation_checks</code>, <code>update_fluid_mesh</code>.</li>
           <li><code>icing/su2_warm_start.py</code>: <code>map_steady_restart</code> (deformed meshes), <code>map_restart_to_mesh</code> (any mesh, wall-relative).</li>
           <li>Pipelines: <code>icing/glaze_campaign.py</code> (<code>run_glaze_adaptation</code>, <code>_refine_glaze_wall</code>, <code>_fluid_mesh_with_rescue</code>, <code>_rescue_shot_wall</code>; every campaign) and <code>icing/nodal_coupling.py</code> (<code>_adapt_meshes</code>; cold nodal path, via <code>campaign.run_adaptation</code>).</li>
-          <li>Docs: <code>docs/MESH_ADAPTATION.md</code>, <code>docs/SOLID_REMESH_TRANSFER.md</code>, <code>docs/PHYSICS_REVIEW.md</code> (2026-11-17 entry).</li>
-          <li>Figures: <code>_build/fig_mesh.py</code> (reads the saved meshes with <code>icing.mesh.Mesh</code>; no CFD is run).</li>
+          <li>Docs: <code>docs/MESH_ADAPTATION.md</code>, <code>docs/MESH_BENCHMARKS.md</code>, <code>docs/SOLID_REMESH_TRANSFER.md</code>, <code>docs/NIBI_RETURN_2026-12-17_RG15_DENSITY_MESHER.md</code>, <code>docs/PHYSICS_REVIEW.md</code>.</li>
+          <li>Figures: <code>_build/fig_mesh.py</code> and <code>_build/fig_mesh_remesh.py</code> (read saved meshes with <code>icing.mesh.Mesh</code>; no CFD is run).</li>
         </ul></div></div>
     </article>
   </main>

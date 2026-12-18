@@ -810,8 +810,9 @@ def run_resumable(main, *args, **kwargs):
           and the full run only after the pilot completes.</li>
         <li><b>Chained jobs.</b> Each job's deadline is its Slurm time limit minus a margin (one hour for the
           RG-15 runs). It refuses solver programs that differ from the first job's.</li>
-        <li><b>Return.</b> On success the runner bundles a small return archive; on failure the job packs
-          everything into a failure archive. Returned files go into <code>from_nibi/</code> and are moved,
+        <li><b>Return.</b> When a run completes or stops, the job packs one return file: the results, the
+          job log and the run's records. A failed job writes a separate failure archive that keeps the last two
+          shots whole and leaves out bulky files from earlier ones. Returned files go into <code>from_nibi/</code> and are moved,
           bytes unchanged, to <code>runs/nibi/&lt;run name&gt;/</code> before use.</li>
         <li><b>Archive.</b> Finished run folders are packed, one verified archive per run, to free the
           scratch disk's file quota. The script checks the archive before it removes a folder, and it refuses
@@ -890,7 +891,14 @@ esac</code></pre>
           <code>submit.sh</code> (writes <code>provenance.json</code> and <code>job.env</code>; options
           <code>--time</code>, <code>--max-jobs</code>, <code>--margin</code>), <code>run_package.sbatch</code>
           (<code>ICING_JOB_DEADLINE</code>, <code>executables.json</code>, <code>ICING_MAX_JOBS</code>),
-          <code>archive_failure.sh</code> (<code>failure_&lt;jobid&gt;_return.tar.gz</code>),
+          <code>collect_return.sh</code> (<code>&lt;run&gt;_return.tar.gz</code>: the package's results bundle,
+          <code>logs/</code>, <code>jobs.log</code>, submission, resume and revision records, provenance,
+          executables, <code>job.env</code> and the end marker; called by <code>run_package.sbatch</code> for runs
+          submitted from 2026-12-15, or by hand after the job ends), <code>archive_failure.sh</code>
+          (<code>failure_&lt;jobid&gt;_return.tar.gz</code>; earlier sealed shots leave out Gmsh cavity files and
+          logs, <code>droplets/batches.tar</code> and the flow files of non-final CFD blocks, listed in
+          <code>failure_&lt;jobid&gt;_trimmed.txt</code>, while every input of
+          <code>tools/replay_glaze_interval.py</code> is kept),
           <code>resume.sh</code> (also renames unsealed <code>warm/</code> and <code>adapt/</code>
           folders; refuses model-error exits 1-127 and out-of-memory jobs), <code>archive_runs.sh</code> (one
           <code>.tar.gz</code> per run in <code>$SCRATCH/icing_archives/</code>, file count read back,

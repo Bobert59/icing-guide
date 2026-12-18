@@ -249,7 +249,7 @@
       </details>
 
       <h3>From the rime-glaze split to ice density</h3>
-      <p>Whether ice forms dry or wet also sets how dense it is. Rime traps air between droplets that freeze one by one, so it is lighter than ice frozen from a film. The CFD wall is the outline of the ice, so for a given ice mass a lower density means a bigger shape. The glaze path can give new ice a density set by how it formed, through the glaze control <code>accretion_density</code>. It is off by default, and then all ice becomes solid at 917&nbsp;kg/m³.</p>
+      <p>Whether ice forms dry or wet also sets how dense it is. Rime traps air between droplets that freeze one by one, so it is lighter than ice frozen from a film. The CFD wall is the outline of the ice, so for a given ice mass a lower density means a bigger shape. The glaze path can give new ice a density set by how it formed, through the glaze control <code>accretion_density</code>. It is off by default, and then all ice becomes solid at 917&nbsp;kg/m³. The RG-15 rime runs switch it on.</p>
       <p>When it is on, the solver sorts the new ice of each row and each thermal sub-step into three pathways. The sorting uses a dryness fraction taken from the coupled heat solution. It is 1 where everything that arrived froze within the step, and it falls towards 0 under a lasting film. So the change from rime to glaze is gradual, with no switch at a set freezing fraction. Each pathway has its own density:</p>
       <ul>
         <li><strong>Rime</strong>, droplets frozen on a dry surface: from Makkonen's correlation in Macklin's parameter. That parameter grows with droplet size and impact speed and falls as the surface gets colder.</li>

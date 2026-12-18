@@ -115,7 +115,8 @@
 <pre><code class="language-bash">python -m unittest discover -s tests -v</code></pre>
       <div class="code-src">README.md, "Fresh checkout"</div>
       <p>GitHub Actions runs the same suite on Windows and Linux, with Python 3.11 and 3.12. When the current
-        RG-15 package was prepared, the full suite passed except for one known failure. The counts in Figure 2
+        RG-15 package was prepared, the full suite passed except for one known failure and one test that
+        passes when run on its own. The counts in Figure 2
         come from reading the test files.</p>
 
       <figure>
@@ -124,8 +125,8 @@
           files.</figcaption>
       </figure>
 
-      <p>Figure 2 groups the 1,114 test functions in 241 files by subsystem. The largest groups are ice
-        growth and geometry (283 tests) and orchestration and restart (249). These are the parts with the most
+      <p>Figure 2 groups the 1,200 test functions in 250 files by subsystem. The largest groups are ice
+        growth and geometry (283 tests) and orchestration and restart (252). These are the parts with the most
         bookkeeping. The tests check, for example:</p>
       <ul>
         <li>local and global water conservation;</li>
@@ -144,13 +145,14 @@
           scale; that is what pilots and packages are for (<a href="campaign.html">Step 11</a>).</li></ul></div>
 
       <details class="history"><summary>Evidence: counts and examples</summary>
-        <p>Counts: 241 files <code>tests/test_*.py</code> with 1,114 functions named <code>test_...</code>, at
-          HEAD 3f65894 (2026-11-29). The grouping is a keyword rule on file names (<code>CATEGORIES</code> in
+        <p>Counts: 250 files <code>tests/test_*.py</code> with 1,200 functions named <code>test_...</code>, at
+          HEAD 7e79ce8 (2026-12-18). The grouping is a keyword rule on file names (<code>CATEGORIES</code> in
           <code>_build/fig_validation.py</code>), so a file that touches two subsystems is counted once. The
           suite grows quickly: the 2026-10-17 audit in <code>docs/VALIDATION.md</code> counted 127 passing
-          tests. Suite result: the preflight of the <code>rg15_rime_glaze_nibi_20261128</code> entry in
-          <code>VALIDATION_RUN_PLAN.txt</code> (code 7268906) records 1,111 tests, all passing except the
-          pre-existing <code>test_collected_phase.test_refreshed_droplets_enter_film_once_with_one_clock_advance</code>.
+          tests. Suite result: the preflight of the <code>rg15_rime_glaze_nibi_20261214</code> package (code ce7b313,
+          commit 0c8dc5d) records 1,172 tests, all passing except the pre-existing
+          <code>test_collected_phase.test_refreshed_droplets_enter_film_once_with_one_clock_advance</code> and one
+          memory-guard test that passes when run alone.
           A run for this guide at HEAD (WSL venv, Python 3.10, below the README's 3.11+) did not finish within
           its 14-minute limit, so it gives no result. Examples:
           <code>test_front_merging</code>, <code>test_corner_growth</code> (seven tests), and
@@ -427,31 +429,35 @@ for cells, steps in ((16, 40), (32, 80), (64, 160)):   # refine depth and time t
         not explain it.</p>
       <figure>
         <div class="frame"><img src="figures/validation_outline_rime.png" alt="Leading-edge zoom in the airfoil frame of predicted rime ice outlines per shot and the measured outline for case 3.3"></div>
-        <figcaption><b>Figure 9.</b> The same view for rime case 3.3, from its first complete
-          campaign.</figcaption>
+        <figcaption><b>Figure 9.</b> The same view for rime case 3.3, from a complete campaign with the
+          accretion-density model.</figcaption>
       </figure>
       <p>RG-15 rime campaigns run on the solver's glaze path (<a href="glaze.html">Step 10</a>), which also
-        handles dry rime growth. The run in Figure 9 fixed the ice density at 917 kg/m³. It completed all
-        seven shots to 1,200 s in about 19 hours. Every numerical criterion of its plan that does not need a
-        paired run passed. Mass and energy closed, the meshes stayed valid, and every CFD solution met its
+        handles dry rime growth. Case 3.3 was run as a pair that differs only in the density of new ice. One
+        arm fixes it at 917 kg/m³, the density of solid ice. The other uses the accretion-density model
+        (<a href="thermo.html">Step 5</a>), which makes rime lighter, as real rime is. Both arms completed all
+        seven shots to 1,200 s. Mass and energy closed, the meshes stayed valid, and every CFD solution met its
         acceptance gates. This is integration evidence: the coupled solver can carry a full campaign. It is
         not validation.</p>
-      <p>The shape is described, not judged. The predicted ice reaches −9.9 mm (1), against −13.4 mm
-        measured (2). It forms two lobes with a hollow nose between them, while the measurement is a single
-        rounded spearhead. The cause of the missing ice is open: the solver may collect too little water, or
-        the measured ice may be less dense than reported. A paired run with a model of accretion density has
-        not returned yet.</p>
+      <p>The shape is described, not judged. Figure 9 shows the density arm. Its ice reaches −9.9 mm (1),
+        against −13.4 mm measured (2). The prediction is a blunt front with a ragged edge, while the
+        measurement is a single spearhead whose tip lies lower. The dotted line is the 917 kg/m³ arm at
+        1,200 s. With nearly the same mass, the lighter ice covers about 7 % more area, but the gap stays.
+        Near the nose the model's ice is already lighter than the density reported for the measurement, so
+        density alone does not explain the missing ice. Whether the solver collects too little water is
+        still open.</p>
 
       <p>The shape metrics of the campaign packages, evaluated in the airfoil frame upstream of x = 35 mm,
-        summarize the three outlines at 1,200 s:</p>
+        summarize the outlines at 1,200 s:</p>
       <div class="table-wrap"><table>
         <tr><th>Case</th><th>Most upstream point, predicted / measured</th><th>Ice area, predicted ÷ measured</th><th>RMS distance between outlines</th></tr>
         <tr><td>3.1 glaze</td><td>−5.4 / −9.35 mm</td><td>0.35</td><td>3.39 mm</td></tr>
         <tr><td>3.2 mixed</td><td>−9.2 / −12.3 mm</td><td>0.47</td><td>2.16 mm</td></tr>
-        <tr><td>3.3 rime</td><td>−9.9 / −13.4 mm</td><td>0.62</td><td>1.64 mm</td></tr>
+        <tr><td>3.3 rime, density model</td><td>−9.9 / −13.4 mm</td><td>0.66</td><td>1.57 mm</td></tr>
+        <tr><td>3.3 rime, 917 kg/m³</td><td>−9.9 / −13.4 mm</td><td>0.62</td><td>1.64 mm</td></tr>
       </table></div>
       <p>In every case the prediction holds less ice than the measurement: from about a third to about two
-        thirds of its area. The 3.3 values are the run's own comparison, corrected for the frame. The 3.1 and
+        thirds of its area. The 3.3 values are the runs' own comparisons, in the airfoil frame. The 3.1 and
         3.2 values were computed for this guide from runs that did not complete. None carries a verdict,
         because the outlines have no stated uncertainty.</p>
 
@@ -461,21 +467,30 @@ for cells, steps in ((16, 40), (32, 80), (64, 160)):   # refine depth and time t
           stages to 1,200 s, then the 1,200 s shot-end adaptation was refused (corner sine 0.093 &lt; 0.10);
           the defect, a 14 µm panel, is fixed in the code (GLAZE_ROBUSTNESS.md, R48;
           <code>docs/NIBI_RETURN_2026-11-19_GLAZE.md</code>). Its partner run glz85_31 has not returned, and
-          no later 3.1/3.2 package is prepared. Case 3.3: run rgd4_ice917, package
+          no later 3.1/3.2 package is prepared. Case 3.3, 917 kg/m³ arm: run rgd4_ice917, package
           <code>rg15_rime_glaze_nibi_20261128</code>, code 7268906, one Nibi job of about 19 h
-          (<code>docs/NIBI_RETURN_2026-11-29_RG15_ICE917.md</code>). Passed: H1, H2, H6, H7, H8, M1-M3 and Q1
-          for this arm; H3, H4, Q2 and Q3 need the density arm, rgd4_density, which was still running at HEAD
-          3f65894. The return's mass budget: 196 g/m of collected water and 8 g/m of frost make 204 g/m of
+          (<code>docs/NIBI_RETURN_2026-11-29_RG15_ICE917.md</code>); H1, H2, H6, H7, H8, M1-M3 and Q1 passed.
+          Its density partner rgd4_density stopped at 1,030 s on a solid-remap audit defect (R53,
+          <code>docs/NIBI_RETURN_2026-11-30_RG15_DENSITY.md</code>). Density arm: rgd5_density (package
+          <code>rg15_rime_glaze_nibi_20261208</code>, code 5bf4f46, fold closure at 25 µm, about 29 h) passed
+          every criterion of its plan, including the pair measures against rgd4_ice917 (mass within 1.1 %, area
+          ratio 1.092; <code>docs/NIBI_RETURN_2026-12-14_RG15_DENSITY.md</code>). Figure 9 shows rgd6_density
+          (package <code>rg15_rime_glaze_nibi_20261214</code>, code ce7b313, same inputs as rgd5); its mass and
+          outline match rgd5 within 0.95 % and 0.04 mm (<code>docs/NIBI_RETURN_2026-12-17_RG15_DENSITY_MESHER.md</code>).
+          Bulk density on the removable piece x &lt; 0.10 m: 781 kg/m³ (rgd5) against a crude 859 kg/m³ from the
+          measurement, a method with about 25 % error. The 917 return's mass budget: 196 g/m of collected water and 8 g/m of frost make 204 g/m of
           ice; the measured area at the reported 859 kg/m³ implies 252 g/m upstream of x = 35 mm alone. Its
           <code>comparison.json</code> marks the result inconclusive for quantitative validation.</p>
         <p>Data: each shot's <code>shot_NN/ice/surface.csv</code> (glz81_31 from its failure archive;
-          <code>runs/nibi/glz85_32/package/results_32</code>; <code>runs/nibi/rgd4_ice917/results_ice917</code>),
+          <code>runs/nibi/glz85_32/package/results_32</code>; <code>runs/nibi/rgd6_density/results_density</code>; the
+          dotted line from <code>runs/nibi/rgd4_ice917/results_ice917</code>),
           rotated with <code>to_airfoil()</code>; measured MCCS v3 in <code>mccs_31.csv</code>,
           <code>mccs_32.csv</code> and <code>data/rg15_ipw2/processed/rime_open_x35mm.csv</code> (byte-identical
           to the packages' <code>mccs_33.csv</code>). Metrics from the corrected
           <code>outline_metrics()</code> of <code>tools/rg15_rime_glaze_runner.py</code>: 3.1 p95 6.13 mm, ice
-          area 121.5 against 348.0 mm²; 3.2 p95 3.94 mm, 172.5 against 363.9 mm²; 3.3 p95 3.59 mm, 181.5
-          against 293.7 mm², which reproduces <code>runs/rgd4_analysis/fig/comparison_airfoil_frame_ice917.json</code>.
+          area 121.5 against 348.0 mm²; 3.2 p95 3.94 mm, 172.5 against 363.9 mm²; 3.3 (917) p95 3.59 mm, 181.5
+          against 293.7 mm², which reproduces <code>runs/rgd4_analysis/fig/comparison_airfoil_frame_ice917.json</code>;
+          3.3 (rgd6) p95 3.48 mm, 194.3 mm²; rgd5 rms 1.563 mm, p95 3.52 mm, area ratio 0.675.
           Script <code>_build/fig_validation.py</code>, parts <code>outlines</code> and <code>metrics</code>.</p>
       </details>
 
@@ -497,8 +512,8 @@ for cells, steps in ((16, 40), (32, 80), (64, 160)):   # refine depth and time t
           prediction by 4°.</li>
       </ul>
       <p>The frozen packages and their returned results are kept as they were. The frame enters only the
-        outline comparison, so the physics and every numerical criterion of the runs are unaffected. Of the
-        returned campaigns, only the complete 3.3 run reached its comparison. In the airfoil frame its RMS
+        outline comparison, so the physics and every numerical criterion of the runs are unaffected. When the
+        error was found, only the 917 kg/m³ arm of case 3.3 had reached its comparison. In the airfoil frame its RMS
         distance is 1.64 mm, against 1.78 mm as packaged, and its area ratio 0.618 against 0.613. The bigger
         difference is where the misfit lies. In the packaged comparison the prediction seemed to miss an upper
         horn. That was an artefact of the frame: the missing ice is on the pressure side and at the nose.</p>
@@ -550,7 +565,7 @@ for cells, steps in ((16, 40), (32, 80), (64, 160)):   # refine depth and time t
           there.</li>
         <li>A clean RG-15 contour from a later dataset cuts the rime penetration from 0.44 mm to 0.09 mm,
           without moving the ice. It is not established as the shape of the test article.</li>
-        <li>That uncertainty matters for scores. Against the earlier release, the complete 3.3 prediction
+        <li>That uncertainty matters for scores. Against the earlier release, the 917 kg/m³ prediction of case 3.3
           gets an RMS distance of 2.08 mm instead of 1.64 mm.</li>
       </ul>
       <p>The registration therefore remains unresolved. Settling it needs a matching clean scan, a documented
@@ -618,8 +633,8 @@ for cells, steps in ((16, 40), (32, 80), (64, 160)):   # refine depth and time t
         <li>how a pass, a fail and an inconclusive result will be read;</li>
         <li>the runtime, the prerequisites, the files to return and the rules for stopping.</li>
       </ul>
-      <p>Criteria are never invented after a result is seen. Here is the entry for the current RG-15 3.3
-        package, the one behind Figure 9 (trimmed):</p>
+      <p>Criteria are never invented after a result is seen. Here is the entry that set up the RG-15 3.3
+        density pair (trimmed):</p>
 <pre><code class="language-text">READY 2026-11-28 - RG-15 case 3.3 density pair on code 7268906 (R52), rg15_rime_glaze_nibi_20261128
 ...
 QUESTIONS AND THE DECISIONS THEY INFORM
@@ -645,22 +660,35 @@ INTERPRETATION
       <div class="code-src">VALIDATION_RUN_PLAN.txt, entry "READY 2026-11-28 - RG-15 case 3.3 density pair" (trimmed)</div>
       <p>Notice what this plan asks. The first question is whether the campaign completes. The second
         compares two density models with each other, using the measured outline only as a common reference.
-        Neither is a validation test, and the plan states its decisions in those terms. The 917 kg/m³
-        campaign has answered the first question with a pass. The second waits for the paired run, and it is
-        scored in the airfoil frame.</p>
-      <p>The glaze plans for cases 3.1 and 3.2 add a shape question with screening bands. They say plainly
-        that, without a quantified registration or measurement uncertainty, those bands are not a validation
-        acceptance. One glaze return also shows how a failed criterion is handled. A limit on the share of ice
-        left in the columns failed, as written, in both cases. The analysis found the limit poorly chosen, so
-        the project restated it for the next package only and left the verdict on the returned runs
-        unchanged.</p>
+        Neither is a validation test, and the plan states its decisions in those terms. Both arms answered the
+        first question with a pass, the density arm after a repair and a rerun. On the second, the density
+        arm's outline came out 0.08 mm closer to the measurement than the 917 kg/m³ arm's, well inside the
+        0.1 mm the rule allowed. So, by a rule written before the runs, the density model became the default
+        for RG-15 packages. In the code it remains an option that a campaign must switch on.</p>
+      <p>Returns also show how a failed criterion is handled. The run in Figure 9 repeated the density arm
+        on a later version of the code. It completed and matched the earlier run within the margins its plan
+        set. Two numerical criteria still failed as written: one shot-end wall refinement was refused, and a
+        gap between facing ice walls fell below its limit. Neither stopped the run. The verdict stands all the same: under its plan, that version of the code is not
+        cleared for production campaigns. In the same way, a glaze limit on the share of ice left in the
+        columns failed in both cases 3.1 and 3.2. The analysis found it poorly chosen, so the project
+        restated it for the next package only and left the verdict on the returned runs unchanged.</p>
+      <p>The glaze plans for cases 3.1 and 3.2 also add a shape question with screening bands. They say
+        plainly that, without a quantified registration or measurement uncertainty, those bands are not a
+        validation acceptance.</p>
 
       <details class="history"><summary>Evidence: the planning rules and the restated criterion</summary>
         <p>The plan is <code>VALIDATION_RUN_PLAN.txt</code> at the project root; each package carries an
           <code>EXPERIMENT_PLAN.txt</code>. The required contents are set in <code>AGENTS.md</code>. The 3.3
           plan's frame decision: the frame error was found after rgd4_ice917 returned and before the pair was
           compared, and the user decided to score Q2 in the airfoil frame with the packaged values reported
-          beside it (<code>docs/RG15_FRAME_CORRECTION.md</code>). The glaze plans' shape question is Q2. The
+          beside it (<code>docs/RG15_FRAME_CORRECTION.md</code>). The density arm that answered Q2 is rgd5_density,
+          scored under its own plan (package 20261208, where the rule is Q3): rms 1.563 against 1.642 mm, p95
+          3.521 against 3.588 mm, across two codes (7268906 and 5bf4f46). The rerun is rgd6_density (code
+          ce7b313): P1 (mass within 2 %) and P2 (outline within 0.1 mm) of rgd5 passed; H8 (the shot-3
+          refinement was refused at a Gmsh cavity, reproduced identically on 5bf4f46) and H2 (a 33.8 µm facing
+          gap, in fact a 55° notch) failed, so its Q1 fails as written. The package builder,
+          <code>tools/prepare_rg15_rime_glaze_package.py</code>, still writes both arms; the glaze control
+          <code>accretion_density</code> defaults to off. The glaze plans' shape question is Q2. The
           restated criterion is H6 of package v8.1, which failed in both returned cases; the review entry of
           2026-11-16 in <code>docs/PHYSICS_REVIEW.md</code> keeps the v8.1 verdict unchanged (see
           <a href="glaze.html#promotion">Step 10</a>).</p>
@@ -686,8 +714,8 @@ INTERPRETATION
         <tr><td>2</td><td>Film flow limits</td><td>Thin-film assumptions; rivulets; a predictive detachment
           force balance (exits are prescribed or placed at sharp corners).</td></tr>
         <tr><td>2</td><td>Ice material</td><td>Conductivity and roughness are prescribed constants, not
-          predictions. An opt-in model of accretion density exists, but it is untested against independent
-          data.</td></tr>
+          predictions. A model of accretion density is the RG-15 default, but it is untested against
+          independent data.</td></tr>
         <tr><td>3</td><td>Droplet extensions</td><td>Splash, breakup and large drops; the opt-in LEWICE mass-loss
           correlation is unvalidated here.</td></tr>
       </table></div>
@@ -701,7 +729,8 @@ INTERPRETATION
         <tr><td>NASA CR-4257 cylinder</td><td>experiment</td><td>RMSE 0.048, asymmetric data, no uncertainty: no pass</td></tr>
         <tr><td>George-2 studies</td><td>sensitivity</td><td>bounded; cold case cannot discriminate thermal closures</td></tr>
         <tr><td>RG-15 3.1 / 3.2 glaze and mixed</td><td>experiment</td><td>ice grown to 1,200 s, but neither campaign completed; ice area 0.35 and 0.47 of measured; no verdict</td></tr>
-        <tr><td>RG-15 3.3 rime, glaze path</td><td>integration; experiment</td><td>one campaign complete to 1,200 s with its numerical criteria met; ice area 0.62 of measured; inconclusive, paired run pending</td></tr>
+        <tr><td>RG-15 3.3 rime, glaze path</td><td>integration; experiment</td><td>density pair complete to 1,200 s with its numerical criteria met; ice area 0.66–0.68 of measured (0.62 at 917&nbsp;kg/m³); density model adopted by the plan's rule; no validation verdict</td></tr>
+        <tr><td>Mesh benchmarks, heated cylinder at Re = 40</td><td>numerical verification</td><td>drag, separation angle and Nusselt number pass; recirculation length fails (wake refinement too short); grid convergence of drag not shown; measured on an earlier version of the mesher</td></tr>
         <tr><td>RG-15 outline frame and registration</td><td>comparison method</td><td>4° frame error found and corrected; upper-surface residual up to 0.44 mm unresolved</td></tr>
         <tr><td>IPW-1 case 241, NACA 23012 rime</td><td>experiment, diagnostic</td><td>predeclared criteria met on one clean flow (nose area −9.4 %, RMS 0.61 mm); airflow check open; not validation</td></tr>
         <tr><td>IPW-1 case 121, three-element airfoil</td><td>droplet collection vs experiment</td><td>package ready; no return yet</td></tr>
@@ -709,7 +738,7 @@ INTERPRETATION
 
       <div class="callout plain"><div class="callout-title">In plain words: where we stand</div>
         <p>The numerical building blocks match exact answers and converge as they should. Mass and energy are
-          conserved to round-off, and campaigns are reproducible and auditable. One full RG-15 campaign runs to
+          conserved to round-off, and campaigns are reproducible and auditable. Full RG-15 rime campaigns run to
           the end. What is not yet shown is that the predicted ice looks like real ice. The predicted RG-15
           outlines are clearly smaller than the measured envelopes, and the measured outlines cannot yet be
           placed on the airfoil to better than about a millimetre. The project therefore makes <b>no
@@ -726,7 +755,9 @@ INTERPRETATION
           <code>tools/audit_rg15_registration.py</code>, <code>docs/RG15_REGISTRATION_AUDIT.md</code>,
           <code>docs/RG15_FRAME_CORRECTION.md</code> · Density model: <code>icing/accretion_density.py</code>,
           <code>docs/DENSITY_MODEL.md</code> · IPW-1 case 241: <code>tools/run_ipw1_case241.py</code> · Plans:
-          <code>VALIDATION_RUN_PLAN.txt</code> · Gaps: <code>docs/PHYSICS_REVIEW.md</code>. Figures:
+          <code>VALIDATION_RUN_PLAN.txt</code> · Mesh benchmarks: <code>benchmarks/mesh/</code>,
+          <code>docs/MESH_BENCHMARKS.md</code> · Pair comparison: <code>tools/compare_rg15_pair.py</code> ·
+          Gaps: <code>docs/PHYSICS_REVIEW.md</code>. Figures:
           <code>_build/fig_validation.py</code>.</p></div>
     </article>
   </main>

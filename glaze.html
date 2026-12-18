@@ -454,6 +454,7 @@ if abs(residual) &gt; p.mass_gate or abs(energy) &gt; p.energy_gate:
         <tr><td>Small pocket, too little waiting ice</td><td>Fills it with porous ice pooled from the ice along its wall, at no less than 0.75 of the solid density (0.5 if the pocket is closing)</td></tr>
         <tr><td>Notch turning sharper than 135°, or a valley whose vertices turn that much together</td><td>Treats it as a closing slot and fills it up to the sealing size</td></tr>
         <tr><td>Closing slot that ends as a two-panel hairpin or a three-panel slit</td><td>Fills it and takes the bottom vertex or vertices out of the ice, re-meshing the ring around them</td></tr>
+        <tr><td>Short run of wall folded back by 135° or more, within 25&nbsp;µm of a chord (RG-15 3.3)</td><td>Closes the fold up to the chord, with ice from its rows</td></tr>
         <tr><td>Near-straight shallow notch on short panels</td><td>The same vertex removal; always in the shot-end rescue, optional in the ice stage</td></tr>
         <tr><td>Fronts that are not neighbours along the wall touch</td><td>Seals the crevice (below)</td></tr>
       </table></div>
@@ -524,15 +525,15 @@ if abs(residual) &gt; p.mass_gate or abs(energy) &gt; p.energy_gate:
         <tr><td><code>solid_remesh</code></td><td>null</td><td>{"min_new_nodes": 500}</td><td>re-mesh the promoted ice with Gmsh (<a href="solid.html#remesh">Step 7</a>)</td></tr>
         <tr><td><code>sublimation_recession</code>, <code>wall_refinement</code></td><td>false, false</td><td>true, true</td><td>sublimation on dry rows moves the wall; split stretched panels at shot end</td></tr>
         <tr><td><code>film_air_coupling</code>, <code>film_inertial_limit</code>, <code>film_forcing_length</code></td><td>null, false, null</td><td>{}, true, "design"</td><td>film and air closures of <a href="film.html">Step 6</a></td></tr>
-        <tr><td><code>front_merging</code></td><td>null</td><td>{"min_target": 5e-5, "min_fill_density_ratio": 0.75, "sharp_notch_deg": 135}</td><td>pocket fills, closing slots and sealing (<a href="#crevice">above</a>)</td></tr>
+        <tr><td><code>front_merging</code></td><td>null</td><td>{"min_target": 5e-5, "min_fill_density_ratio": 0.75, "sharp_notch_deg": 135, "micro_fold_scale_m": 2.5e-5 (3.3 only)}</td><td>pocket fills, closing slots, fold closure and sealing (<a href="#crevice">above</a>)</td></tr>
         <tr><td><code>ice_shape</code>, <code>corner_angle_deg</code></td><td>true, null</td><td>true, 60</td><td>well-shaped ice triangles; convex-corner limit</td></tr>
         <tr><td><code>lag_recovery_thickness</code></td><td>null</td><td>50 µm</td><td>column ice beside a refused fill that triggers a re-meshed retry</td></tr>
         <tr><td><code>interval_rescue</code></td><td>false</td><td>true</td><td>retry a run-ending interval once from a re-meshed ice interior</td></tr>
         <tr><td><code>vapor_deposition</code></td><td>true</td><td>true</td><td>frost and dew gains at the wall</td></tr>
-        <tr><td><code>accretion_density</code></td><td>null</td><td>null (pathway model in the 3.3 density runs)</td><td>ice density by formation pathway; null means 917 kg/m³</td></tr>
+        <tr><td><code>accretion_density</code></td><td>null</td><td>pathway model (3.3); null (3.1, 3.2)</td><td>ice density by formation pathway; null means 917 kg/m³</td></tr>
       </table></div>
       <details class="history"><summary>Evidence: the packages behind the RG-15 column</summary>
-        <p>The column is the <code>glaze</code> block of <code>Validation/Packages/rg15_glaze_ipw2_v85_20261118/campaign_32.json</code> (cases 3.1 and 3.2) and of <code>rg15_rime_glaze_nibi_20261128/campaign_ice917.json</code> (case 3.3); the 3.3 density arm differs only in <code>accretion_density</code>. Earlier packages (v8.1) used the defaults for every control from <code>promotion_passes</code> down, an empty <code>front_merging</code> object, and no corner limit.</p>
+        <p>The column is the <code>glaze</code> block of <code>Validation/Packages/rg15_glaze_ipw2_v85_20261118/campaign_32.json</code> (cases 3.1 and 3.2) and of <code>rg15_rime_glaze_nibi_20261214/campaign_density.json</code> (case 3.3). The 3.3 packages before 20261208 had no <code>micro_fold_scale_m</code>, and their 917 kg/m³ arm (<code>campaign_ice917.json</code>) sets <code>accretion_density</code> to null; the density model became the RG-15 3.3 choice by the rule of the 20261128 plan (<a href="validation.html#plans">Validation</a>). Earlier packages (v8.1) used the defaults for every control from <code>promotion_passes</code> down, an empty <code>front_merging</code> object, and no corner limit.</p>
       </details>
 
       <!-- ============================================================ -->
@@ -581,7 +582,7 @@ python tools/replay_glaze_interval.py PACKAGE RESULTS KEY SHOT OUT
           <li><strong>Runoff.</strong> Water leaves only at the sharp corners of the clean wall or by being stripped by the air, and stripped water is not tracked further. The rivulet model is optional and weakly supported.</li>
           <li><strong>Merging, sealing and corner limits</strong> are choices about resolution, not calibrated constants. Porous fills stand in for trapped air or water.</li>
           <li><strong>Density.</strong> Ice is solid at 917&nbsp;kg/m³ unless the accretion-density model is on; its rime and frost densities are not validated here.</li>
-          <li><strong>Status.</strong> No warm glaze ice shape has yet been compared with an experiment. On the cold RG-15 3.3 case, the glaze path completed all 1,200&nbsp;s, but its ice area is about 0.62 of the measured one, an open discrepancy. The returned runs show that the pieces work together, not that the physics is right (<a href="validation.html">Step 12</a>).</li>
+          <li><strong>Status.</strong> No warm glaze ice shape has yet been compared with an experiment. On the cold RG-15 3.3 case, the glaze path completed all 1,200&nbsp;s with either ice density, yet its ice covers two thirds of the measured area. The returned runs show that the pieces work together, not that the physics is right (<a href="validation.html">Step 12</a>).</li>
         </ul></div>
 
       <div class="callout code"><div class="callout-title">Where it lives</div>

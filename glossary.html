@@ -34,7 +34,7 @@
         <dt>Absorbing exit (runoff exit) <span class="see"><a href="film.html">film</a></span></dt>
         <dd>A point on the wall where outgoing film water leaves the model and nothing comes back in. Exits are placed at sharp convex corners of the clean wall; the water and its energy are booked as runoff.</dd>
         <dt>Accretion density <span class="see"><a href="glaze.html">glaze</a></span></dt>
-        <dd>The bulk density given to new ice, which sets how far a kilogram of ice moves the wall. On the glaze path it depends on how the ice formed: droplets frozen one by one on a dry wall trap air (a rime density from Macklin's parameter), ice frozen from a film is nearly solid (917&nbsp;kg/m³), and frost from vapour is far lighter.</dd>
+        <dd>The bulk density given to new ice, which sets how far a kilogram of ice moves the wall. On the glaze path it depends on how the ice formed: droplets frozen one by one on a dry wall trap air (a rime density from Macklin's parameter), ice frozen from a film is nearly solid (917&nbsp;kg/m³), and frost from vapour is far lighter. The model is off by default; the RG-15 rime runs use it.</dd>
         <dt>Anchor <span class="see"><a href="campaign.html">campaign</a></span></dt>
         <dd>The set of hashes that ties a checkpoint to the inputs, code and library versions that produced it. A restart with a different anchor is refused.</dd>
         <dt>Backward Euler <span class="see"><a href="solid.html">solid</a></span></dt>
@@ -61,6 +61,8 @@
         <dd>Rings of quadrilateral cells offset from the wall during a remesh. The first height comes from the target y+, and the layers grow until they match the local core cell size.</dd>
         <dt>First-cell height <span class="see"><a href="mesh.html">mesh</a></span></dt>
         <dd>Distance from the wall to the first mesh node off the wall. It sets y+ and must stay controlled as the mesh deforms.</dd>
+        <dt>Fold closure <span class="see"><a href="growth.html#pockets">growth</a></span></dt>
+        <dd>Closing a short stretch of wall that has turned back on itself, up to a chord, when the edit stays within a set physical distance of the old wall (25&nbsp;µm in the RG-15 3.3 runs). Off by default.</dd>
         <dt>Freezing fraction \(n\) <span class="see"><a href="basics.html">basics</a>, <a href="thermo.html">thermo</a></span></dt>
         <dd>New ice divided by all water supplied to a panel over a step (initial film + impingement + incoming runback). \(n=1\) is rime; \(n&lt;1\) leaves a film (glaze).</dd>
         <dt>Front merging <span class="see"><a href="growth.html">growth</a></span></dt>
